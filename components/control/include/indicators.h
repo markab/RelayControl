@@ -1,6 +1,7 @@
 /* RGB status LED (WS2812) and passive buzzer. */
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "esp_err.h"
@@ -11,3 +12,5 @@ void indicators_led(uint8_t r, uint8_t g, uint8_t b);
 void indicators_beep(uint32_t freq_hz, uint32_t ms);
 /* Blink blue and beep a few times (runs in its own short-lived task). */
 void indicators_identify(void);
+/* True while identify is blinking (the status LED leaves it alone). */
+bool indicators_identifying(void);

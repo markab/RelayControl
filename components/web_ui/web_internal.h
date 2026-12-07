@@ -1,0 +1,68 @@
+#pragma once
+#include <stdbool.h>
+
+#include "cJSON.h"
+#include "esp_http_server.h"
+#include "settings.h"
+
+#define WEB_ERR_LEN 160
+
+typedef struct {
+    httpd_req_t *req;
+    cJSON *body;      /* POST: the JSON object (empty if none) */
+    int session;      /* slot, or -1 */
+    int status;       /* set by web_fail */
+    char err[WEB_ERR_LEN];
+    int retry_after;  /* with 429 */
+    char cookie[112]; /* Set-Cookie, if any */
+    bool restart;     /* restart once the reply is sent */
+    bool factory_reset;
+    void (*after)(void); /* runs half a second after the reply is sent */
+} web_req_t;
+
+typedef cJSON *(*web_route_fn)(web_req_t *r);
+
+/* Sets the error reply and returns NULL. */
+cJSON *web_fail(web_req_t *r, int status, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+void web_peer(httpd_req_t *req, char *out, size_t len);
+
+/* web_auth.c */
+void web_auth_init(void);
+bool web_password_valid(const char *pw);
+bool web_hash_password(const char *pw, rc_admin_t *out);
+bool web_check_password(const char *pw, const rc_admin_t *a);
+int web_session_create(char token[33], char csrf[33]);
+int web_session_find(const char *token);
+const char *web_session_csrf(int slot);
+void web_session_drop(int slot);
+void web_session_drop_all_except(int slot);
+int web_login_retry_after(void);
+void web_login_failed(void);
+void web_login_succeeded(void);
+bool web_csrf_ok(int slot, const char *header);
+
+/* web_qr.c: {"size", "rows"} for the page's QR drawing, or NULL. */
+cJSON *web_qr_matrix(const char *text);
+
+/* web_api.c */
+cJSON *api_status(web_req_t *r);
+cJSON *api_door(web_req_t *r);
+cJSON *api_relay(web_req_t *r);
+cJSON *api_identify(web_req_t *r);
+cJSON *api_relays_get(web_req_t *r);
+cJSON *api_relays_set(web_req_t *r);
+cJSON *api_wifi_get(web_req_t *r);
+cJSON *api_wifi_scan(web_req_t *r);
+cJSON *api_wifi_set(web_req_t *r);
+cJSON *api_device(web_req_t *r);
+cJSON *api_pairing(web_req_t *r);
+cJSON *api_homekit_reset(web_req_t *r);
+cJSON *api_matter_set(web_req_t *r);
+cJSON *api_matter_window(web_req_t *r);
+cJSON *api_matter_remove(web_req_t *r);
+cJSON *api_firmware_get(web_req_t *r);
+cJSON *api_firmware_upload(web_req_t *r);
+cJSON *api_update_check(web_req_t *r);
+cJSON *api_update_install(web_req_t *r);
+cJSON *api_reboot(web_req_t *r);
+cJSON *api_factory_reset(web_req_t *r);

@@ -112,3 +112,8 @@ void indicators_identify(void)
         ESP_LOGW(TAG, "identify task not started");
     }
 }
+
+bool indicators_identifying(void)
+{
+    return s_identifying;
+}

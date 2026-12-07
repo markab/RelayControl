@@ -423,6 +423,11 @@ $("#relays-form").addEventListener("submit", e => {
     };
     busy(f, async () => {
         const r = await api("relays/config", body);
+        if (r.reboot) {
+            toast("Saved. The controller restarts to update Apple Home and Alexa: remove and re-add it there if they don't update.");
+            waitForRestart();
+            return;
+        }
         await loadRelays();
         toast(r.repair_hint
             ? "Saved. The devices shown in Apple Home and Alexa changed: remove and re-add the controller there if they don't update."
@@ -554,9 +559,10 @@ function removeFabric(btn, fb) {
 $("#hk-reset").addEventListener("click", e => {
     if (!confirm("Remove this controller from Apple Home? Siri, automations and the Home app tile stop working until it is added again.")) return;
     busy(e.target, async () => {
-        await api("homekit/reset", {});
-        await loadPairing();
+        const r = await api("homekit/reset", {});
         toast("HomeKit pairing reset. Remove the accessory in the Home app too, then add it again.");
+        if (r.reboot) return waitForRestart();
+        await loadPairing();
     });
 });
 

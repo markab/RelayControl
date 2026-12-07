@@ -1,11 +1,28 @@
 #include "matter_bridge.h"
-#include <esp_matter.h>
-using namespace esp_matter;
-esp_err_t matter_bridge_probe(void)
+
+#include <string.h>
+
+/* Placeholder until the bridge is built: Matter reported as off. */
+esp_err_t matter_bridge_start(void)
 {
-    node::config_t cfg;
-    node_t *n = node::create(&cfg, nullptr, nullptr);
-    endpoint::window_covering::config_t wc;
-    endpoint::window_covering::create(n, &wc, ENDPOINT_FLAG_NONE, nullptr);
-    return n ? ESP_OK : ESP_FAIL;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+void matter_bridge_info(matter_info_t *out)
+{
+    memset(out, 0, sizeof(*out));
+}
+
+esp_err_t matter_bridge_open_window(void)
+{
+    return ESP_ERR_INVALID_STATE;
+}
+
+esp_err_t matter_bridge_remove_fabric(int fabric_index)
+{
+    return ESP_ERR_NOT_FOUND;
+}
+
+void matter_bridge_set_allow_open(bool allow)
+{
 }

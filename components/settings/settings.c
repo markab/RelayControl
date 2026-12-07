@@ -10,6 +10,7 @@
 #include "freertos/semphr.h"
 #include "identity.h"
 #include "nvs.h"
+#include "nvs_flash.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "settings";
@@ -482,4 +483,10 @@ void settings_save_door_state(door_state_t s)
         }
         nvs_close(h);
     }
+}
+
+esp_err_t settings_erase_all(void)
+{
+    ESP_LOGW(TAG, "factory reset: erasing settings, Wi-Fi and pairings");
+    return nvs_flash_erase();
 }

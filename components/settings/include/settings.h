@@ -91,6 +91,10 @@ esp_err_t settings_set(const rc_settings_t *in);
 
 /* Back to defaults (factory reset); the per-device identity is kept. */
 esp_err_t settings_reset(void);
+/* Factory reset: erases the whole "nvs" partition (settings, Wi-Fi, admin password,
+ * HomeKit and Matter pairings), keeping identity.h's codes in fctry. Restart straight
+ * after: the running stacks still hold their copies. */
+esp_err_t settings_erase_all(void);
 
 /* Door state to assume at boot, and saving it when the door comes to rest. */
 door_state_t settings_load_door_state(void);

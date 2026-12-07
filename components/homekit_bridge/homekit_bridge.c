@@ -1,11 +1,18 @@
 #include "homekit_bridge.h"
-#include <hap.h>
-#include <hap_apple_servs.h>
-esp_err_t homekit_bridge_probe(void)
+
+#include <string.h>
+
+/* Placeholder until the bridge is built: HomeKit reported as off. */
+esp_err_t homekit_bridge_start(void)
 {
-    hap_cfg_t cfg;
-    hap_get_config(&cfg);
-    hap_set_config(&cfg);
-    hap_serv_t *s = hap_serv_garage_door_opener_create(0, 0, false);
-    return s ? ESP_OK : ESP_FAIL;
+    return ESP_ERR_NOT_SUPPORTED;
+}
+
+void homekit_bridge_info(homekit_info_t *out)
+{
+    memset(out, 0, sizeof(*out));
+}
+
+void homekit_bridge_reset_pairings(void)
+{
 }

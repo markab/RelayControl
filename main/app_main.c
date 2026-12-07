@@ -1,14 +1,26 @@
 /*
  * RelayControl: garage door controller for the Waveshare ESP32-S3-Relay-6CH.
  *
- * Phase 1 (bring-up): relays, door logic, LED/buzzer and a serial console.
- * Wi-Fi, web UI, HomeKit and Matter are added in later phases (docs/PLAN.md).
+ * Start-up order matters:
+ *   1. relays off, before anything else;
+ *   2. NVS, the per-device identity and the saved settings, then the door and relays;
+ *   3. Wi-Fi (net_init creates the netifs and esp_wifi, which Matter then reuses);
+ *   4. Matter and HomeKit, then mDNS for the web page, then the web server;
+ *   5. the update self-test, the status LED and BOOT button, and the USB console.
  */
+#include <inttypes.h>
+#include <stdio.h>
+
+#include "board.h"
 #include "console_cmds.h"
 #include "control.h"
+#include "driver/gpio.h"
+#include "esp_app_desc.h"
 #include "esp_console.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "homekit_bridge.h"
 #include "identity.h"
 #include "indicators.h"
@@ -17,8 +29,13 @@
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 #include "settings.h"
+#include "web_ui.h"
 
 static const char *TAG = "main";
+
+#define SELF_TEST_S 120
+#define BOOT_HOLD_MS 5000
+#define SETUP_AP_MINUTES 15
 
 static void start_console(void)
 {
@@ -41,6 +58,89 @@ static void start_console(void)
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }
 
+/* A newly installed image must show it works (network and web page up) within two
+ * minutes, or the bootloader goes back to the previous one. */
+static void self_test_task(void *arg)
+{
+    for (int i = 0; i < SELF_TEST_S; i++) {
+        if (net_ready() && web_ui_running()) {
+            esp_ota_mark_app_valid_cancel_rollback();
+            ESP_LOGI(TAG, "self-test passed: this firmware is kept");
+            vTaskDelete(NULL);
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    ESP_LOGE(TAG, "self-test failed: going back to the previous firmware");
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+    vTaskDelete(NULL);
+}
+
+static void start_self_test(void)
+{
+    esp_ota_img_states_t st;
+    const esp_partition_t *run = esp_ota_get_running_partition();
+    if (esp_ota_get_state_partition(run, &st) == ESP_OK && st == ESP_OTA_IMG_PENDING_VERIFY) {
+        ESP_LOGW(TAG, "new firmware: self-test for up to %d s", SELF_TEST_S);
+        xTaskCreate(self_test_task, "self_test", 3072, NULL, 4, NULL);
+    }
+}
+
+/* Status LED, and BOOT held for 5 s starts the setup network for 15 minutes.
+ *   blue blink: setup network on    amber: no Wi-Fi    dim green: connected */
+static void status_task(void *arg)
+{
+    gpio_config_t io = {
+        .pin_bit_mask = 1ULL << BOARD_GPIO_BOOT_BTN,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+    };
+    gpio_config(&io);
+    uint32_t held = 0, tick = 0;
+    bool fired = false;
+    for (;; tick++) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+        if (gpio_get_level(BOARD_GPIO_BOOT_BTN) == 0) {
+            held += 50;
+            if (held >= BOOT_HOLD_MS && !fired) {
+                fired = true;
+                ESP_LOGW(TAG, "BOOT held: setup network on for %d minutes", SETUP_AP_MINUTES);
+                indicators_beep(2700, 150);
+                net_setup_ap_start(SETUP_AP_MINUTES);
+            }
+        } else {
+            held = 0;
+            fired = false;
+        }
+        if (tick % 10 || indicators_identifying()) {
+            continue;
+        }
+        net_status_t n;
+        net_get_status(&n);
+        if (n.ap_active) {
+            bool on = (tick / 10) % 2;
+            indicators_led(0, 0, on ? 24 : 0);
+        } else if (!n.connected) {
+            indicators_led(24, 10, 0);
+        } else {
+            indicators_led(0, 6, 0);
+        }
+    }
+}
+
+static void print_setup_info(const rc_settings_t *cfg)
+{
+    const rc_identity_t *id = identity_get();
+    printf("\n"
+           "RelayControl %s  \"%s\"\n"
+           "  web page:       http://%s.local\n"
+           "  setup network:  RelayControl-%s  password %s  (http://192.168.4.1)\n"
+           "  HomeKit code:   %s\n"
+           "  Matter:         passcode %08" PRIu32 ", discriminator %u\n"
+           "  Hold BOOT for 5 s to start the setup network.\n\n",
+           esp_app_get_description()->version, cfg->name, cfg->hostname, id->suffix, id->ap_password,
+           id->hap_setup_code, id->matter_passcode, id->matter_discriminator);
+}
+
 void app_main(void)
 {
     /* Relays first: drive every output to its safe (off) level before anything else. */
@@ -60,18 +160,22 @@ void app_main(void)
     control_apply(&cfg.relays, settings_load_door_state());
 
     if (indicators_init() == ESP_OK) {
-        indicators_led(0, 8, 0);
+        indicators_led(8, 8, 8);
         indicators_beep(2700, 80);
     }
 
-    /* Bring-up build has nothing that can fail later, so accept this image now.
-     * From phase 4 this moves behind a self-test (Wi-Fi + web server up). */
-    esp_ota_mark_app_valid_cancel_rollback();
-
     ESP_ERROR_CHECK(net_init(cfg.hostname));
-    matter_bridge_probe();
-    homekit_bridge_probe();
+    if (matter_bridge_start() != ESP_OK) {
+        ESP_LOGW(TAG, "Matter is off");
+    }
+    if (homekit_bridge_start() != ESP_OK) {
+        ESP_LOGW(TAG, "HomeKit is off");
+    }
     net_start_services(cfg.hostname, cfg.name);
-    ESP_LOGI(TAG, "RelayControl ready. Type 'help' on the console.");
+    web_ui_start();
+
+    start_self_test();
+    xTaskCreate(status_task, "status", 3072, NULL, 3, NULL);
+    print_setup_info(&cfg);
     start_console();
 }
