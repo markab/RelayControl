@@ -19,7 +19,7 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 - the RGB LED and buzzer
 - a serial console
 
-Wi-Fi, HomeKit, Matter and OTA come next. The configuration page already runs on the simulator.
+Wi-Fi, HomeKit, Matter and OTA come next. The configuration page already runs on the simulator, and the release pipeline (signed firmware, GitHub Releases, web installer) is in place: see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Layout
 
@@ -30,6 +30,8 @@ Wi-Fi, HomeKit, Matter and OTA come next. The configuration page already runs on
 | `main/` | `control` (single owner of relays and door), console commands, LED and buzzer |
 | `web/` | The configuration page (plain HTML/JS/CSS, about 13 KB gzipped). The firmware will embed it; the simulator serves it today |
 | `docs/API.md` | The device web API the page uses: auth, CSRF, relays, Wi‑Fi, pairing, firmware |
+| `tools/` | `flash.sh` (build, sign, flash over USB), `package_release.sh`, `make_signing_key.sh` |
+| `installer/` | Web installer page for GitHub Pages (ESP Web Tools, flashes from Chrome or Edge) |
 | `test/host/` | Unit tests for the plain-C logic; run on the Mac or in CI |
 | `sim/` | Network simulator: a HomeKit garage door and a Matter device for Apple Home and Alexa, no board needed ([sim/README.md](sim/README.md)) |
 | `partitions.csv` | 8 MB layout with two OTA slots and a factory NVS partition for per-device secrets |
@@ -50,10 +52,14 @@ Build:
 idf.py set-target esp32s3 build
 ```
 
-Flash and open the serial monitor:
+Flash, signed, then open the serial monitor. Use `tools/flash.sh` rather than `idf.py flash`: a controller running unsigned firmware refuses every network update ([docs/RELEASING.md](docs/RELEASING.md#signed-firmware)). Before the signing key exists, `--unsigned` flashes anyway for bring-up:
 
 ```bash
-idf.py -p /dev/cu.usbmodem* flash monitor
+tools/flash.sh -p /dev/cu.usbmodem*
+```
+
+```bash
+idf.py -p /dev/cu.usbmodem* monitor
 ```
 
 ## Host tests (no toolchain needed)

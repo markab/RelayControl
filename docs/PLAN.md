@@ -48,7 +48,9 @@ components/
   ota/                 HTTPS/upload OTA, signature check, rollback self-test
   status_led/          WS2812 + buzzer patterns
 web/                   source for the config UI (plain HTML/JS/CSS, bundled at build)
-.github/workflows/     build.yml (every push), release.yml (on tag)
+.github/workflows/     build.yml: every push builds; main and v* tags sign, package, release, publish to Pages
+tools/                 flash.sh, package_release.sh, make_signing_key.sh (docs/RELEASING.md)
+installer/             ESP Web Tools page for GitHub Pages
 ```
 
 ### Relay roles (assignable per channel on the config page)
@@ -128,12 +130,13 @@ Defaults: Garage door uses Open = CH1 and Close = CH2, with a 500 ms pulse, a mi
 - The ELF is kept so crashes can be decoded.
 
 **Phase 4, OTA**
-- Web upload of signed images, rollback self-test, signing key setup.
-- After the repo goes public: "Check for update" against GitHub Releases, with **confirm before apply** on each device.
+- Done ahead of the board (Dec 2026): signed-app config (RSA-3072, verified on update, no eFuses), signing tools, release packaging and Pages manifest, web installer, and the update check and install API, page and simulator (docs/RELEASING.md, docs/API.md).
+- Still to do on the board: the firmware side of `POST /api/firmware` and `POST /api/update/install` (esp_https_ota with the certificate bundle), the rollback self-test, and a deliberate bad-update test.
+- After the repo goes public: set `CONFIG_RC_UPDATE_MANIFEST_URL` and switch on Pages. Updates always need a **confirm before apply** on each device.
 
 **Phase 5, release v0.1.0**
 - Security review pass.
-- `release.yml`: on a `v*` tag, build, sign and attach `firmware.bin` and `manifest.json` (version, SHA-256) to the GitHub Release.
+- Tag `v0.1.0`: `build.yml` signs and attaches the firmware to the GitHub Release (pipeline already built).
 - I ask you before each tag, push and device update.
 - Then create the **`develop`** branch. Work continues there and merges to `main` via PR for each release.
 

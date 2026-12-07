@@ -62,6 +62,7 @@ npm test
 | `--close-only` | Refuse OPEN from Matter/Alexa, the firmware's "allow open" option switched off. Saved; also on the page |
 | `--no-homekit` / `--no-matter` | Run only one side |
 | `--travel 15` | Door travel time in seconds. Saved; also on the page |
+| `--update-manifest M` | Release manifest for the Firmware tab's "Check for update": a URL, or a file such as `../dist/esp32s3-relay-6ch/manifest.json` from `tools/package_release.sh`. Without it, online updates show as not available, as on a controller built while the repository is private |
 | `--interface en0` | Network interface to advertise on. Default: the one with the default route. `all` advertises on every interface (not recommended) |
 
 Example, two controllers:
