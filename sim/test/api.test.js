@@ -3,15 +3,18 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isNewer } from "../src/web.js";
+
 const INSTANCE = 49;
 const BASE = `http://127.0.0.1:${8080 + INSTANCE}`;
 const here = dirname(fileURLToPath(import.meta.url));
-let proc, stateDir;
+let proc, stateDir, updDir;
 let cookie = "", csrf = "";
 
 async function call(path, { body, method, headers = {}, auth = true, raw, type } = {}) {
@@ -29,6 +32,27 @@ async function call(path, { body, method, headers = {}, auth = true, raw, type }
     return { status: res.status, json, headers: res.headers };
 }
 
+// A minimal ESP app image: header magic, then esp_app_desc_t with version and project name.
+function fakeImage(version, project = "relaycontrol") {
+    const img = Buffer.alloc(4096);
+    img[0] = 0xe9;
+    img.writeUInt32LE(0xabcd5432, 0x20);
+    img.write(version, 0x20 + 16);
+    img.write(project, 0x20 + 48);
+    return img;
+}
+
+// A release as tools/package_release.sh lays it out: manifest.json with firmware.bin beside it.
+function publish(version, { board = "esp32s3-relay-6ch", image = fakeImage(version) } = {}) {
+    const sha256 = createHash("sha256").update(fakeImage(version)).digest("hex");
+    writeFileSync(join(updDir, "firmware.bin"), image);
+    writeFileSync(join(updDir, "manifest.json"), JSON.stringify({
+        version, board, builds: [],
+        ota: { path: "firmware.bin", size: 4096, sha256 },
+        notes_url: `https://github.com/markab/RelayControl/releases/tag/v${version}`,
+    }));
+}
+
 function takeSession(r) {
     const set = r.headers.get("set-cookie");
     cookie = set.split(";")[0];
@@ -37,7 +61,11 @@ function takeSession(r) {
 
 before(async () => {
     stateDir = mkdtempSync(join(tmpdir(), "rcsim-"));
-    proc = spawn(process.execPath, [join(here, "..", "src", "index.js"), "--instance", String(INSTANCE), "--no-homekit", "--no-matter", "--name", "Test Door", "--travel", "3"], {
+    updDir = join(stateDir, "release");
+    mkdirSync(updDir);
+    publish("0.2.0");
+    proc = spawn(process.execPath, [join(here, "..", "src", "index.js"), "--instance", String(INSTANCE), "--no-homekit", "--no-matter",
+        "--name", "Test Door", "--travel", "3", "--update-manifest", join(updDir, "manifest.json")], {
         env: { ...process.env, RC_SIM_STATE: stateDir },
         stdio: ["ignore", "pipe", "pipe"],
     });
@@ -179,6 +207,45 @@ test("firmware upload checks the image", async () => {
     const r = await call("/api/firmware", { raw: img });
     assert.equal(r.status, 200);
     assert.equal(r.json.version, "0.2.0");
+    await new Promise(res => setTimeout(res, 700)); // simulated restart drops sessions
+    assert.equal((await call("/api/status")).status, 401);
+});
+
+test("versions compare as numbers", () => {
+    assert.ok(isNewer("0.10.0", "0.9.0"));
+    assert.ok(isNewer("1.0.0", "0.99.99"));
+    assert.ok(isNewer("0.0.2", "0.0.1-sim"));
+    assert.ok(!isNewer("0.0.1", "0.0.1-sim"));
+    assert.ok(!isNewer("0.2.0", "0.2.0"));
+});
+
+test("online update: check, guards, install", async () => {
+    takeSession(await call("/api/login", { body: { password: "correct horse" }, auth: false }));
+
+    const c = (await call("/api/update/check")).json;
+    assert.deepEqual([c.configured, c.latest, c.available], [true, "0.2.0", true]);
+    assert.match(c.notes_url, /releases\/tag\/v0\.2\.0$/);
+
+    // Only the version the person confirmed is installed.
+    assert.equal((await call("/api/update/install", { body: { version: "0.1.9" } })).status, 409);
+    assert.equal((await call("/api/update/install", { body: {}, headers: { "X-CSRF-Token": "0".repeat(32) } })).status, 403);
+
+    publish("0.2.0", { board: "some-other-board" });
+    assert.match((await call("/api/update/check")).json.error, /some-other-board/);
+
+    publish("0.2.0", { image: fakeImage("0.2.1") }); // doesn't match the manifest's checksum
+    let r = await call("/api/update/install", { body: { version: "0.2.0" } });
+    assert.equal(r.status, 502);
+    assert.match(r.json.error, /damaged/);
+
+    publish("0.0.1");
+    assert.equal((await call("/api/update/check")).json.available, false);
+    assert.equal((await call("/api/update/install", { body: { version: "0.0.1" } })).status, 409);
+
+    publish("0.2.0");
+    r = await call("/api/update/install", { body: { version: "0.2.0" } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { version: "0.2.0", reboot: true });
     await new Promise(res => setTimeout(res, 700)); // simulated restart drops sessions
     assert.equal((await call("/api/status")).status, 401);
 });

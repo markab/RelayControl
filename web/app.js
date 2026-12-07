@@ -590,11 +590,43 @@ async function loadFirmware() {
 
 $("#fw-check").addEventListener("click", e =>
     busy(e.target, async () => {
+        const out = $("#fw-check-result");
+        const btn = $("#fw-update");
+        btn.hidden = true;
         const r = await api("update/check");
-        $("#fw-check-result").textContent = !r.configured
-            ? "Online updates aren't available yet. Install from a file instead."
-            : r.available ? `Version ${r.latest} is available (installed: ${r.current}).` : `Up to date (${r.current}).`;
+        if (!r.configured) {
+            out.textContent = "Online updates aren't available yet. Install from a file instead.";
+            return;
+        }
+        if (!r.available) {
+            out.textContent = `Up to date (${r.current}).`;
+            return;
+        }
+        out.textContent = `Version ${r.latest} is available (installed: ${r.current}). `;
+        if (r.notes_url) {
+            const a = document.createElement("a");
+            a.href = r.notes_url;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.textContent = "What's new";
+            out.append(a);
+        }
+        btn.textContent = `Install ${r.latest}`;
+        btn.dataset.version = r.latest;
+        btn.hidden = false;
     }));
+
+$("#fw-update").addEventListener("click", e => {
+    const v = e.target.dataset.version;
+    if (!confirm(`Install version ${v}? The controller downloads it, checks it's a signed RelayControl release, then restarts. The door can't be used for about a minute.`)) return;
+    busy(e.target, async () => {
+        const r = await api("update/install", { version: v });
+        e.target.hidden = true;
+        $("#fw-check-result").textContent = "";
+        toast(`Installed ${r.version}. Restarting…`);
+        waitForRestart();
+    });
+});
 
 $("#fw-form").addEventListener("submit", e => {
     e.preventDefault();

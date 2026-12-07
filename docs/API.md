@@ -149,6 +149,28 @@ Everything below requires a session.
 |---|---|---|
 | `GET /api/firmware` | | `{"version", "project", "build_date", "idf", "partition", "max_size"}` |
 | `POST /api/firmware` | Raw image, `Content-Type: application/octet-stream` | Checks the ESP image header and project name, and verifies the signature (`CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT`). Writes to the other OTA slot, then `{"version", "reboot": true}` and restarts. The new image must pass its self-test or the bootloader rolls back. |
-| `GET /api/update/check` | | `{"configured": false}` until the repo is public. Then `{"configured": true, "current", "latest", "available", "notes_url"}` from the Pages manifest. Applying an update always needs a confirm on the page. |
+| `GET /api/update/check` | | `{"configured": false}` while no manifest address is built in (`CONFIG_RC_UPDATE_MANIFEST_URL`, empty until the repository is public). Then reads the release manifest and returns `{"configured": true, "current", "latest", "available", "size", "notes_url"}`. `502` with `error` if the update site can't be reached, or the manifest is invalid or for another board. |
+| `POST /api/update/install` | `{"version"}` | Installs the version the person confirmed. Re-reads the manifest: `409` if its version has changed since the check, or isn't newer than the running one. Downloads `ota.path` from beside the manifest (HTTPS, certificate checked), checks its size and SHA-256, then writes it to the other OTA slot, which also verifies its signature. Then `{"version", "reboot": true}` and restarts. The new image must pass its self-test or the bootloader rolls back. |
 | `POST /api/reboot` | | `{}`, then restarts. |
 | `POST /api/factory-reset` | `{"confirm": "factory reset"}` | Erases settings, Wi‑Fi, the admin password and all HomeKit and Matter pairings. Keeps the per-device codes in `fctry`. Then restarts into setup. |
+
+## Release manifest
+
+Published on GitHub Pages by `tools/package_release.sh` and CI, at `https://markab.github.io/RelayControl/<board>/manifest.json`, with `firmware.bin` and `merged.bin` beside it. The web installer reads `builds`; the controller reads the rest.
+
+```json
+{
+  "name": "RelayControl for Waveshare ESP32-S3-Relay-6CH",
+  "version": "0.1.0",
+  "board": "esp32s3-relay-6ch",
+  "new_install_prompt_erase": true,
+  "builds": [{ "chipFamily": "ESP32-S3", "parts": [{ "path": "merged.bin", "offset": 0 }] }],
+  "ota": { "path": "firmware.bin", "size": 331776, "sha256": "…" },
+  "notes_url": "https://github.com/markab/RelayControl/releases/tag/v0.1.0"
+}
+```
+
+- `version` is the firmware's `PROJECT_VER`. Versions compare as dotted numbers, so 0.10.0 is newer than 0.9.0.
+- `board` must equal the controller's own board slug, so a manifest for another board is never acted on.
+- `ota.path` is a plain file name beside the manifest; the controller refuses anything else.
+- `ota.sha256` catches a damaged download before anything is written. The signature check decides whether the image is genuine.

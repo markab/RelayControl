@@ -3,7 +3,7 @@
 // See sim/README.md. Usage: npm start -- [--instance N] [--name "Garage Left"] [--matter-type window|closure]
 import { execFileSync } from "node:child_process";
 import { networkInterfaces } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import readline from "node:readline";
@@ -28,6 +28,7 @@ const { values: args } = parseArgs({
         "no-matter": { type: "boolean", default: false },
         travel: { type: "string" },
         interface: { type: "string", default: "auto" },
+        "update-manifest": { type: "string" },
         help: { type: "boolean", short: "h", default: false },
     },
 });
@@ -43,6 +44,8 @@ if (args.help) {
   --no-matter          HomeKit only
   --travel SECONDS     door travel time (default 12 on first run); saved
   --interface IF       network interface to advertise on (default: the one with the default route; "all" for every one)
+  --update-manifest M  release manifest for "Check for update": a URL, or a file such as
+                       ../dist/esp32s3-relay-6ch/manifest.json from tools/package_release.sh
 
 Settings changed on the configuration page are kept in .state/N/settings.json.
 Keys while running: o open, c close, s stop, i identify, q quit`);
@@ -158,6 +161,7 @@ async function main() {
     const web = startWeb({
         port: ports.web, webRoot: join(here, "..", "..", "web"), settings, door, relays,
         homekit: hk, matter: mt, identify, version: VERSION, lanAddresses, log,
+        updateManifest: args["update-manifest"] && !/^https?:\/\//.test(args["update-manifest"]) ? resolve(args["update-manifest"]) : args["update-manifest"],
     });
     stoppers.push(web.close);
     console.log(`Configuration page: ${["localhost", ...lanAddresses()].map(a => `http://${a}:${ports.web}`).join("  ")}`);

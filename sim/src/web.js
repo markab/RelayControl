@@ -1,8 +1,9 @@
 // Web server for the simulator: serves the real configuration page (../../web) and implements the
 // device API from docs/API.md, so the page can be built and tested before the firmware serves it.
 import { createServer } from "node:http";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { Sessions, checkPassword, csrfOk, hashPassword, validPassword } from "./auth.js";
 import { SENSOR_GPIO_OPTIONS, ValidationError, exposedSignature, validHostname, validateRelays } from "./config.js";
@@ -24,6 +25,7 @@ const SECURITY_HEADERS = {
 const JSON_LIMIT = 8 * 1024;
 const FIRMWARE_MAX = 0x3c0000; // ota_0 / ota_1 size in partitions.csv
 const COOKIE = "rc_session";
+const BOARD = "esp32s3-relay-6ch"; // tools/package_release.sh's slug: the cross-flash guard
 
 class HttpError extends Error {
     constructor(status, message, extra = {}) {
@@ -67,7 +69,55 @@ function inspectImage(buf) {
     return { version: str(16, 32), project, date: `${str(96, 16)} ${str(80, 16)}`, idf: str(112, 32) };
 }
 
-export function startWeb({ port, webRoot, settings, door, relays, homekit, matter, identify, version, lanAddresses, log }) {
+// Dotted versions compared as numbers ("0.10.0" is newer than "0.9.0"); a suffix such as -sim is ignored.
+export function isNewer(a, b) {
+    const parts = v => String(v).split("-")[0].split(".").map(n => parseInt(n, 10) || 0);
+    const x = parts(a), y = parts(b);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
+    }
+    return false;
+}
+
+// The release manifest (tools/package_release.sh), from Pages or, for testing, a local file such as
+// dist/esp32s3-relay-6ch/manifest.json. The firmware image must sit beside it.
+async function fetchUpdateFile(manifest, name) {
+    if (/^https?:\/\//.test(manifest)) {
+        const url = name ? new URL(name, manifest) : new URL(manifest);
+        let r;
+        try {
+            r = await fetch(url, { signal: AbortSignal.timeout(20000), cache: "no-store" });
+        } catch (e) {
+            throw new HttpError(502, `Couldn't reach the update site (${e.cause?.code || e.name})`);
+        }
+        if (!r.ok) throw new HttpError(502, `The update site answered ${r.status} for ${url.pathname}`);
+        return Buffer.from(await r.arrayBuffer());
+    }
+    try {
+        return readFileSync(name ? join(dirname(manifest), name) : manifest);
+    } catch (e) {
+        throw new HttpError(502, `Couldn't read ${name || manifest} (${e.code})`);
+    }
+}
+
+async function readManifest(manifest) {
+    let m;
+    try {
+        m = JSON.parse(await fetchUpdateFile(manifest));
+    } catch (e) {
+        if (e instanceof HttpError) throw e;
+        throw new HttpError(502, "The update manifest isn't valid JSON");
+    }
+    if (typeof m?.version !== "string" || !/^\d+\.\d+\.\d+$/.test(m.version)) throw new HttpError(502, "The update manifest has no version");
+    if (m.board !== BOARD) throw new HttpError(502, `The update manifest is for “${m.board}”, not this board`);
+    const ota = m.ota;
+    if (typeof ota?.path !== "string" || !/^[\w.-]+$/.test(ota.path) || !Number.isInteger(ota.size) || !/^[0-9a-f]{64}$/.test(ota.sha256 ?? "")) {
+        throw new HttpError(502, "The update manifest has no usable firmware entry");
+    }
+    return m;
+}
+
+export function startWeb({ port, webRoot, settings, door, relays, homekit, matter, identify, version, updateManifest, lanAddresses, log }) {
     const sessions = new Sessions();
     const started = Date.now();
     const hostname = () => settings.data.hostname;
@@ -297,7 +347,34 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
             return { version: img.version, reboot: true };
         },
 
-        "GET update/check": () => ({ configured: false }),
+        "GET update/check": async () => {
+            if (!updateManifest) return { configured: false };
+            const m = await readManifest(updateManifest);
+            return {
+                configured: true, current: version, latest: m.version, available: isNewer(m.version, version),
+                size: m.ota.size, notes_url: typeof m.notes_url === "string" && m.notes_url.startsWith("https://") ? m.notes_url : null,
+            };
+        },
+
+        // The page sends the version the person confirmed, so a release published in between is never
+        // installed unseen. The firmware downloads with esp_https_ota, which also verifies the signature.
+        "POST update/install": async ({ body }) => {
+            if (!updateManifest) throw new HttpError(409, "Online updates aren't set up");
+            if (typeof body.version !== "string") throw new HttpError(400, "Say which version to install");
+            const m = await readManifest(updateManifest);
+            if (m.version !== body.version) throw new HttpError(409, `The available version is now ${m.version}. Check again.`);
+            if (!isNewer(m.version, version)) throw new HttpError(409, `Already up to date (${version})`);
+            if (m.ota.size > FIRMWARE_MAX) throw new HttpError(502, "The update is too big for this controller");
+            const buf = await fetchUpdateFile(updateManifest, m.ota.path);
+            const sha = createHash("sha256").update(buf).digest("hex");
+            if (buf.length !== m.ota.size || sha !== m.ota.sha256) throw new HttpError(502, "The download was damaged (size or checksum wrong). Nothing was installed.");
+            const img = inspectImage(buf);
+            if (img.version !== m.version) throw new HttpError(502, `The image reports ${img.version}, not ${m.version}. Nothing was installed.`);
+            log(`web: update ${m.version} downloaded (${buf.length} bytes, sha256 ok). ` +
+                "Simulated: the signature isn't checked and nothing is installed");
+            simulateRestart();
+            return { version: m.version, reboot: true };
+        },
 
         "POST reboot": () => {
             simulateRestart();

@@ -217,7 +217,10 @@
     <div class="card">
       <h2>Installed</h2>
       <dl class="facts" id="fw-facts"></dl>
-      <button type="button" id="fw-check">Check for update</button>
+      <div class="row">
+        <button type="button" id="fw-check">Check for update</button>
+        <button type="button" class="primary" id="fw-update" hidden>Install update</button>
+      </div>
       <p class="muted small" id="fw-check-result"></p>
     </div>
     <form class="card" id="fw-form">
