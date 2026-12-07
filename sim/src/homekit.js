@@ -20,7 +20,7 @@ function targetValue(door) {
         : Characteristic.TargetDoorState.CLOSED;
 }
 
-export async function startHomeKit({ door, identity, port, version, onIdentify, log }) {
+export async function startHomeKit({ door, identity, port, netIf, version, onIdentify, log }) {
     HAPStorage.setCustomStoragePath(join(identity.dir, "homekit"));
 
     const acc = new Accessory(identity.name, uuid.generate(`relaycontrol.sim.${identity.hapUsername}`));
@@ -57,6 +57,7 @@ export async function startHomeKit({ door, identity, port, version, onIdentify, 
         setupID: identity.hapSetupId,
         category: Categories.GARAGE_DOOR_OPENER,
         port,
+        ...(netIf ? { bind: netIf } : {}),
     });
     log(`HomeKit: advertising "${identity.name}" on port ${port}`);
     return {

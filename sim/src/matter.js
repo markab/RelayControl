@@ -89,9 +89,10 @@ function closureState(door) {
     };
 }
 
-export async function startMatter({ door, identity, port, type, allowOpen, version, onIdentify, log }) {
+export async function startMatter({ door, identity, port, netIf, type, allowOpen, version, onIdentify, log }) {
     sim = { door, allowOpen, log };
     Environment.default.vars.set("storage.path", `${identity.dir}/matter`);
+    if (netIf) Environment.default.vars.set("mdns.networkInterface", netIf);
     Environment.default.vars.set("log.level", process.env.MATTER_LOG_LEVEL ?? "notice");
 
     const isClosure = type === "closure";

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // RelayControl simulator: a stand-in for the board on the local network.
 // See sim/README.md. Usage: npm start -- [--instance N] [--name "Garage Left"] [--matter-type window|closure]
+import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
@@ -24,6 +25,7 @@ const { values: args } = parseArgs({
         "no-homekit": { type: "boolean", default: false },
         "no-matter": { type: "boolean", default: false },
         travel: { type: "string", default: "12" },
+        interface: { type: "string", default: "auto" },
         help: { type: "boolean", short: "h", default: false },
     },
 });
@@ -38,6 +40,7 @@ if (args.help) {
   --no-homekit         Matter only
   --no-matter          HomeKit only
   --travel SECONDS     simulated door travel time (default 12)
+  --interface IF       network interface to advertise on (default: the one with the default route; "all" for every one)
 
 Keys while running: o open, c close, s stop, i identify, q quit`);
     process.exit(0);
@@ -61,12 +64,31 @@ const log = msg => console.log(`${new Date().toLocaleTimeString()} ${tag} ${msg}
 const door = new SimDoor({ travelMs: Number(args.travel) * 1000, log });
 door.on("change", s => log(`door: ${s.state}${s.state === "stopped" ? ` at ${s.position}%` : ""} (target ${s.target})`));
 
+// Advertise on one interface only. A Mac with VPNs, AirDrop and both Ethernet and Wi-Fi up otherwise
+// advertises dozens of unreachable addresses, and Apple Home / Alexa stall trying them in turn.
+function defaultInterface() {
+    try {
+        const out = process.platform === "darwin"
+            ? execFileSync("route", ["-n", "get", "default"], { encoding: "utf8" }).match(/interface:\s*(\S+)/)
+            : execFileSync("ip", ["route", "show", "default"], { encoding: "utf8" }).match(/\bdev\s+(\S+)/);
+        return out?.[1];
+    } catch {
+        return undefined;
+    }
+}
+const netIf = args.interface === "all" ? undefined : args.interface === "auto" ? defaultInterface() : args.interface;
+if (netIf && !networkInterfaces()[netIf]) {
+    console.error(`--interface ${netIf}: no such interface (have: ${Object.keys(networkInterfaces()).join(", ")})`);
+    process.exit(1);
+}
+
 function identify(source) {
     log(`*** IDENTIFY from ${source}: LED blinking blue, buzzer beeping ***`);
 }
 
 function lanAddresses() {
-    return Object.values(networkInterfaces())
+    const ifs = networkInterfaces();
+    return (netIf ? [ifs[netIf]] : Object.values(ifs))
         .flat()
         .filter(a => a && a.family === "IPv4" && !a.internal)
         .map(a => a.address);
@@ -109,12 +131,13 @@ poll();setInterval(poll,700)</script>`;
 }
 
 async function main() {
-    console.log(`\nRelayControl simulator — "${identity.name}" (instance ${instance}, id ${identity.suffix})\n`);
+    console.log(`\nRelayControl simulator — "${identity.name}" (instance ${instance}, id ${identity.suffix})`);
+    console.log(`Network interface: ${netIf ?? "all"}\n`);
     const stoppers = [];
 
     if (!args["no-homekit"]) {
         const { startHomeKit } = await import("./homekit.js");
-        const hk = await startHomeKit({ door, identity, port: ports.hap, version: VERSION, onIdentify: identify, log });
+        const hk = await startHomeKit({ door, identity, port: ports.hap, netIf, version: VERSION, onIdentify: identify, log });
         stoppers.push(hk.stop);
         console.log("\nApple Home: Add Accessory → scan this code (or type the setup code):");
         qrcode.generate(hk.setupURI, { small: true });
@@ -124,7 +147,7 @@ async function main() {
     if (!args["no-matter"]) {
         const { startMatter } = await import("./matter.js");
         const mt = await startMatter({
-            door, identity, port: ports.matter, type: args["matter-type"],
+            door, identity, port: ports.matter, netIf, type: args["matter-type"],
             allowOpen: !args["close-only"], version: VERSION, onIdentify: identify, log,
         });
         stoppers.push(mt.stop);

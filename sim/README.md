@@ -36,6 +36,7 @@ Keys while it runs: `o` open, `c` close, `s` stop, `i` identify, `q` quit.
 | `--close-only` | Refuse OPEN from Matter/Alexa, the firmware's "allow open" option switched off |
 | `--no-homekit` / `--no-matter` | Run only one side |
 | `--travel 15` | Door travel time in seconds |
+| `--interface en0` | Network interface to advertise on. Default: the one with the default route. `all` advertises on every interface (not recommended) |
 
 Example, two controllers:
 
@@ -56,6 +57,11 @@ npm start -- --instance 2 --name "Garage Right" --matter-type closure
    - Try "Alexa, open/close the garage door".
    - Try `--close-only`.
 3. **Closure test:** pair an instance started with `--matter-type closure` and note whether Alexa accepts it and what it shows. Apple Home needs a home hub (HomePod or Apple TV) to add Matter devices. Pairing the same instance to Apple through both HomeKit and Matter creates two tiles; use `--no-homekit` for that test.
+
+## Troubleshooting
+
+- **Apple Home shows "Updating…", then "No Response", and commands arrive 10 s or more late.** The phone is trying unreachable addresses. A Mac advertises every interface it has (VPN tunnels, AirDrop, Ethernet and Wi-Fi), so the simulator advertises on one interface only. The startup line `Network interface:` shows which one. If it's wrong, pass `--interface`: `en0` is usually Ethernet and `en1` Wi-Fi (`ifconfig` lists them).
+- **Nothing finds the simulator.** Check that macOS allows the terminal on the local network (see Run), and that the phone and the home hub or Echo are on the same network or VLAN as the Mac.
 
 ## Reset
 
