@@ -1,58 +1,175 @@
 # RelayControl
 
-Garage door controller firmware for the **Waveshare ESP32-S3-Relay-6CH**. Two relays drive the opener's momentary inputs:
-- CH1 → up/stop
-- CH2 → down/stop
+Garage door controller firmware for the **Waveshare ESP32-S3-Relay-6CH**, a six-relay ESP32-S3 board. Two of its relays press the door opener's up and down buttons, and the door appears as a real garage door in:
 
-The door is controlled from:
-- **Apple Home and Siri**, over native HomeKit
-- **Alexa**, over Matter
-- a local web page
+- **Apple Home**, with Siri, Apple Watch and CarPlay, over native HomeKit;
+- **Alexa** (and Google Home or SmartThings), over Matter;
+- its own **web page** on your network, for setup and testing.
 
-The full plan is in [docs/PLAN.md](docs/PLAN.md).
+It needs no cloud service or account of its own. Commands stay on your home network, except when Apple Home or Alexa relays them from outside through your Apple home hub or Echo.
 
-## Status
+> **Status: in development, not released.** The firmware on `main` is the **bring-up build**: relays, door logic, LED, buzzer and a USB serial console, for testing the board and wiring. Wi‑Fi, the web page, HomeKit, Matter and network updates are being built on the [`develop`](https://github.com/markab/RelayControl/tree/develop) branch and come to `main` with the first release. The [simulator](sim/README.md) already runs the web page and pairs with Apple Home on a Mac. Nothing has been tested on real hardware yet.
 
-**Phase 1, board bring-up.** The firmware has:
-- the relay driver, with an interlock so CH1 and CH2 are never on together
-- the garage door state machine
-- the RGB LED and buzzer
-- a serial console
+## Contents
 
-Wi-Fi, HomeKit, Matter and OTA come next. The configuration page already runs on the simulator, and the release pipeline (signed firmware, GitHub Releases, web installer) is in place: see [docs/RELEASING.md](docs/RELEASING.md).
+- [How it works](#how-it-works)
+- [In Apple Home](#in-apple-home)
+- [In Alexa](#in-alexa)
+- [Wiring](#wiring)
+- [Installing](#installing)
+- [First setup](#first-setup)
+- [The web page](#the-web-page)
+- [Several controllers](#several-controllers)
+- [Updates](#updates)
+- [Security](#security)
+- [Door position without sensors](#door-position-without-sensors)
+- [Hardware](#hardware)
+- [Building it yourself](#building-it-yourself)
+- [The simulator](#the-simulator)
+- [Repository layout](#repository-layout)
 
-## Layout
+## How it works
 
-| Path | What |
+Most garage door openers have terminals for wall buttons: a common terminal plus **up/stop** and **down/stop** inputs. Bridging an input to common for half a second is a button press. RelayControl does that with the board's relays:
+
+| Relay | Default use | Press means |
+|---|---|---|
+| CH1 | Door **open** | up, or stop while moving |
+| CH2 | Door **close** | down, or stop while moving |
+| CH3–CH6 | Unused | can be set to a momentary button, switch or light |
+
+The relays are interlocked: open and close can never be pressed together, with a short gap between them. They only ever pulse, and they are all off at power-up and after a crash.
+
+## In Apple Home
+
+The door is a **Garage Door Opener** tile, the same as a certified opener:
+
+- Tap to open or close. The tile shows Opening, Open, Closing and Closed.
+- "Hey Siri, open the garage door." iPhone asks you to unlock first, as it does for every garage door.
+- CarPlay shows a garage button as you arrive home.
+- Away from home, and for automations, you need an Apple home hub (HomePod or Apple TV).
+
+Apple Home has no Stop button for garage doors. Tapping while the door is moving sends the opposite command, which most openers treat as stop. Stop is also on the web page.
+
+To add it: in the Home app, **Add Accessory**, then scan the HomeKit QR code on the controller's **Apple Home** tab. It isn't certified by Apple, so tap **Add Anyway** when asked.
+
+## In Alexa
+
+Alexa has no Matter garage door type, so the door appears as an **open/close cover** (Matter Window Covering): "Alexa, open the garage door" and "Alexa, close the garage door" work, as do routines.
+
+Alexa doesn't ask for a voice PIN for covers. Anyone within earshot of an Echo could say "open". If that matters to you, switch off **Allow open from Alexa** on the controller's Alexa tab: Alexa can then close the door but not open it.
+
+To add it: in the Alexa app, **Devices → + → Add Device → Matter**, and scan the Matter QR code on the controller's **Alexa / Matter** tab. One controller can be added to Alexa and Google Home at the same time.
+
+Add it to Apple Home through HomeKit only, not through Matter as well, or it appears twice.
+
+## Wiring
+
+**Disconnect the opener's power before wiring.** The opener's own safety beam and force limits stay in charge: RelayControl only presses its buttons.
+
+1. Opener **common** to **COM** of both CH1 and CH2.
+2. Opener **up/open** input to **NO** of CH1.
+3. Opener **down/close** input to **NO** of CH2.
+
+The relays are dry contacts, so they work with low-voltage button inputs such as 5 V or 24 V. Check your opener's manual for its terminals. Openers with a single button input that cycles open-stop-close aren't supported yet.
+
+Power the board from 7–36 V DC on its screw terminals, or 5 V over USB-C.
+
+## Installing
+
+Use Chrome or Edge on a desktop, and the **[web installer](https://markab.github.io/RelayControl/)**. Plug the board in by USB-C, press **Install** and choose its serial port. No software to download.
+
+The installer is for the first flash and for recovery. After that, the controller updates itself from its web page.
+
+To build and flash it yourself instead, see [Building it yourself](#building-it-yourself).
+
+## First setup
+
+Not in the bring-up build on `main` yet: this is how the first release sets up.
+
+1. The controller starts its own Wi‑Fi network, `RelayControl-XXXX`. Its password is shown on the USB console at first start, which the web installer can display (**Logs & console**).
+2. Join that network and open `http://192.168.4.1`. Choose an admin password, then pick your home Wi‑Fi on the **Wi‑Fi** tab.
+3. The controller joins your Wi‑Fi and is then at `http://relaycontrol-xxxx.local` (or its IP address from your router).
+4. Add it to Apple Home and Alexa as above.
+
+Adding it to Alexa or Google first also works: Matter pairing over Bluetooth gives the controller your Wi‑Fi details, and you can open its web page afterwards.
+
+Holding the board's **BOOT** button for 5 seconds starts the setup network again, for 15 minutes.
+
+## The web page
+
+Minimal and quick, served by the controller itself with nothing loaded from the internet.
+
+| Tab | What it does |
 |---|---|
-| `components/relay_driver/` | `relay_logic` (interlock, dead time, pulses; plain C) and `relay_driver` (GPIO) |
-| `components/door_logic/` | Garage door state machine (plain C): timed travel, optional reed switches |
-| `main/` | `control` (single owner of relays and door), console commands, LED and buzzer |
-| `web/` | The configuration page (plain HTML/JS/CSS, about 13 KB gzipped). The firmware will embed it; the simulator serves it today |
-| `docs/API.md` | The device web API the page uses: auth, CSRF, relays, Wi‑Fi, pairing, firmware |
-| `tools/` | `flash.sh` (build, sign, flash over USB), `package_release.sh`, `make_signing_key.sh` |
-| `installer/` | Web installer page for GitHub Pages (ESP Web Tools, flashes from Chrome or Edge) |
-| `test/host/` | Unit tests for the plain-C logic; run on the Mac or in CI |
-| `sim/` | Network simulator: a HomeKit garage door and a Matter device for Apple Home and Alexa, no board needed ([sim/README.md](sim/README.md)) |
-| `partitions.csv` | 8 MB layout with two OTA slots and a factory NVS partition for per-device secrets |
+| **Control** | Open, Stop and Close, with the door's position. A test button for every relay, and the controller's details |
+| **Relays** | Each relay's role (door open, door close, momentary button, switch, light or unused), pulse length, door travel time, how a moving door is stopped, and door sensors |
+| **Wi‑Fi** | Change network, device name and hostname |
+| **Apple Home** | HomeKit QR code and setup code, pairing status, reset pairing |
+| **Alexa / Matter** | Matter QR code and code, paired apps, allow-open switch, device type |
+| **Firmware** | Version, check for and install updates, install from a file, restart, factory reset |
+| **Security** | Change the admin password |
 
-## Build and flash
+**Identify**, at the top, flashes the controller's LED and beeps, to find the right box.
 
-Requires ESP-IDF **v6.0.2**.
+## Several controllers
 
-Load the ESP-IDF environment:
+Each controller has its own identity, from its chip's MAC address:
+
+- hostname `relaycontrol-xxxx.local`, and setup network `RelayControl-XXXX`;
+- its own HomeKit and Matter setup codes, generated on first start and never the published defaults;
+- a name you choose ("Garage Left"), shown in its web page and offered to the apps.
+
+## Updates
+
+New versions are published on this repository's [Pages site](https://markab.github.io/RelayControl/). On a controller's **Firmware** tab, **Check for update** shows whether a newer version exists, with a link to what's new. Nothing installs until you press **Install** and confirm.
+
+Every image is signed. A controller only installs one signed with the same key as the firmware it's running, checks the download first, and goes back to the previous version by itself if the new one fails to start properly.
+
+Online updates switch on with the first release. Until then, use **Install from file** with a `firmware-*.bin` from a release.
+
+## Security
+
+- **No default password.** The first visit to the web page must set one. It's stored as a salted PBKDF2 hash.
+- **Sessions** use a cookie that scripts can't read and other sites can't send. Every change also needs a per-session token, so another web page can't act on your behalf.
+- **Wrong passwords** lock login out after 5 attempts, for 30 seconds at first, doubling up to 15 minutes.
+- **Firmware** must be signed with the project's key ([docs/RELEASING.md](docs/RELEASING.md)).
+- **HomeKit and Matter** pair with a per-controller secret and encrypt all their traffic.
+- The **setup network** only runs when the controller isn't set up, or after a 5-second BOOT press, and closes after 15 minutes.
+
+The web page is plain HTTP on your home network. Keep the controller on a network you trust, and keep its box somewhere secure: anyone with physical access can re-flash it over USB.
+
+## Door position without sensors
+
+The controller has no sensor on the door by default, so it works out the position from what it was told: after **open**, it says Opening for the travel time, then Open. Measure your door's travel and set it on the Relays tab.
+
+It can't know about the door being moved some other way: the wall button, a remote, the opener reversing on an obstacle, or a press the opener missed. After a power cut it assumes the door is closed.
+
+For a true position, fit a **reed switch** at the closed position (and optionally the open one) and enable it on the Relays tab. The state then comes from the switch, and Apple Home is told about an obstruction if the door doesn't arrive in time.
+
+## Hardware
+
+**Waveshare ESP32-S3-Relay-6CH**: ESP32-S3, six 10 A relays with NO and NC contacts, an RGB LED, a buzzer, RS485, a USB-C port and an SMA antenna connector.
+
+| Function | GPIO |
+|---|---|
+| Relays CH1–CH6 | 1, 2, 41, 42, 45, 46 |
+| RGB LED (WS2812) | 38 |
+| Buzzer | 21 |
+| BOOT button | 0 |
+
+CH5 and CH6 are on the chip's strapping pins and may click briefly at power-up, so the door uses CH1 and CH2.
+
+## Building it yourself
+
+Requires **ESP-IDF v6.0.2** (`~/esp/esp-idf`).
 
 ```bash
 . ~/esp/esp-idf/export.sh
-```
-
-Build:
-
-```bash
 idf.py set-target esp32s3 build
 ```
 
-Flash, signed, then open the serial monitor. Use `tools/flash.sh` rather than `idf.py flash`: a controller running unsigned firmware refuses every network update ([docs/RELEASING.md](docs/RELEASING.md#signed-firmware)). Before the signing key exists, `--unsigned` flashes anyway for bring-up:
+Flash with `tools/flash.sh`, not `idf.py flash`. It signs the image first: a controller running unsigned firmware refuses every network update ([why](docs/RELEASING.md#signed-firmware)). Without the project's signing key, make your own with `tools/make_signing_key.sh`; your controllers then only take updates you sign.
 
 ```bash
 tools/flash.sh -p /dev/cu.usbmodem*
@@ -62,13 +179,13 @@ tools/flash.sh -p /dev/cu.usbmodem*
 idf.py -p /dev/cu.usbmodem* monitor
 ```
 
-## Host tests (no toolchain needed)
+Unit tests for the relay and door logic, with no ESP toolchain:
 
 ```bash
 make -C test/host
 ```
 
-## Console commands (bring-up)
+### Bring-up console (the build on `main`)
 
 | Command | Does |
 |---|---|
@@ -79,7 +196,7 @@ make -C test/host
 | `identify` | Blink the LED and beep |
 | `beep [hz] [ms]`, `led r g b` | Test the buzzer and LED |
 
-## Bring-up checklist
+### Bring-up checklist
 
 - [ ] `info`: flash size (the partition table assumes 8 MB) and PSRAM
 - [ ] Relays click on `relay N on` and are off after reset or power-up (`RC_RELAY_ACTIVE_HIGH` in menuconfig)
@@ -89,4 +206,31 @@ make -C test/host
 - [ ] Wired to the opener: `door open`, `door close` and `door stop` behave as expected
 - [ ] Find out how the opener stops: does pressing the same direction again stop it, or the opposite one?
 - [ ] Time a full open and a full close, to set the travel time
-- [ ] Find free Pico-header GPIOs for the future reed switches
+- [ ] Find free GPIOs on the header for reed switches
+
+Releases and the Pages site: [docs/RELEASING.md](docs/RELEASING.md). The full design: [docs/PLAN.md](docs/PLAN.md).
+
+## The simulator
+
+`sim/` runs on a Mac (Node.js) and appears on your network as a HomeKit garage door and a Matter device, with the real web page. It's for trying Apple Home, Alexa and the page without a board. See [sim/README.md](sim/README.md).
+
+```bash
+cd sim && npm install && npm start
+```
+
+## Repository layout
+
+| Path | What |
+|---|---|
+| `main/` | Start-up, the single owner of relays and door (`control`), console commands, LED and buzzer |
+| `components/relay_driver/` | Relay interlock, dead time and pulses (`relay_logic`, plain C) and the GPIO driver |
+| `components/door_logic/` | Garage door state machine (plain C): timed travel, optional reed switches |
+| `web/` | The web page (plain HTML, JavaScript and CSS, about 13 KB gzipped) |
+| `docs/API.md` | The controller's web API and the release manifest format |
+| `installer/` | The web installer page published on Pages |
+| `tools/` | `flash.sh`, `package_release.sh`, `make_signing_key.sh` |
+| `test/host/` | Unit tests for the plain-C logic |
+| `sim/` | Network simulator |
+| `partitions.csv` | 8 MB layout: two OTA slots and a factory partition for per-device codes |
+
+Apple Home, HomeKit, Siri and CarPlay are trademarks of Apple Inc. Alexa is a trademark of Amazon. RelayControl isn't certified by or affiliated with either.

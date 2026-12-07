@@ -43,6 +43,12 @@
 <h1>RelayControl</h1>
 <p class="sub">Garage door controller for Apple Home and Alexa, on a six-relay ESP32-S3 board.</p>
 
+<div class="note warn">
+  <strong>Not released yet.</strong> The firmware here is the bring-up build: relays, door
+  logic and a USB serial console, for testing the board and wiring. Wi-Fi, the web page,
+  Apple Home and Alexa arrive with the first release. It hasn't been tested on hardware.
+</div>
+
 <div class="note">
   <strong>Use Chrome or Edge on a desktop.</strong> Flashing is over WebSerial. Safari,
   Firefox and every browser on iPhone or iPad can't do it.
@@ -73,6 +79,7 @@ plugging in the USB cable, let go, and try again.</p>
 </div>
 
 <h2>After flashing</h2>
+<p>From the first release (the bring-up build only has the USB console):</p>
 <ol>
   <li>Join the controller's own Wi-Fi network, <code>RelayControl-XXXX</code>. Its
       password is shown at first start: press Install again and choose <strong>Logs &amp;
