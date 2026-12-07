@@ -1,8 +1,15 @@
 name: build
 
-# Every push and pull request runs the host tests and builds the firmware, so
-# breakage is caught without hardware. Release packaging (Pages manifest, tagged
-# GitHub Releases) is added at the release phase, following SigenStorPanel.
+# SigenStorPanel's pipeline, for RelayControl (docs/RELEASING.md):
+#
+# - Every push and pull request runs the host tests and the configuration page's
+#   API tests, and builds the firmware, so breakage is caught without hardware.
+# - A push to main also signs and packages the firmware and, once Pages is
+#   switched on (see the pages job), publishes the web installer with the
+#   firmware and manifest beside it. Controllers read the same manifest for
+#   updates.
+# - A v* tag additionally cuts a GitHub Release with the signed images attached.
+#   The tag must match PROJECT_VER in CMakeLists.txt, or packaging fails.
 on:
   push:
     branches: [main, develop]
@@ -36,6 +43,13 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.0.2
+    permissions:
+      # Needed only to create the release on a tag.
+      contents: write
+    env:
+      PUBLISH: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+    outputs:
+      packaged: ${{ steps.package.outputs.packaged }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +61,56 @@ jobs:
           idf.py build
           idf.py size
 
+      # The private key every image is signed with (tools/make_signing_key.sh).
+      # Without it a push to main still builds but publishes nothing, so main stays
+      # green until the secret exists; a tag without it fails, since a release must
+      # be signed.
+      - name: Sign and package
+        id: package
+        if: env.PUBLISH == 'true'
+        shell: bash
+        env:
+          RC_SIGNING_KEY: ${{ secrets.RC_SIGNING_KEY }}
+        run: |
+          if [[ -z "${RC_SIGNING_KEY}" ]]; then
+            if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+              echo "::error::RC_SIGNING_KEY secret is not set; a release must be signed"
+              exit 1
+            fi
+            echo "::warning::RC_SIGNING_KEY secret is not set; nothing published"
+            exit 0
+          fi
+          key="${RUNNER_TEMP}/signing_key.pem"
+          (umask 077; printf '%s\n' "${RC_SIGNING_KEY}" > "${key}")
+          . $IDF_PATH/export.sh
+          RC_SIGNING_KEY_FILE="${key}" tools/package_release.sh
+          rm -f "${key}"
+          echo "packaged=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          # One OTA image and one whole-flash image per board. A Release's asset
+          # namespace is flat, so these carry the slug in the name; the manifest
+          # lives on Pages next to its merged.bin.
+          files: |
+            dist/firmware-*.bin
+            dist/merged-*.bin
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+
+      # Handed to the pages job, which cannot see this job's workspace.
+      - name: Keep artifacts for the installer
+        if: steps.package.outputs.packaged == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: dist/
+
+      # The ELF these images came from, to turn a crash's addresses into functions
+      # and lines. Only this one will do: a local build of the same commit lays the
+      # code out differently.
       - name: Keep firmware and ELF
         uses: actions/upload-artifact@v4
         with:
@@ -57,4 +121,58 @@ jobs:
             build/bootloader/bootloader.bin
             build/partition_table/partition-table.bin
             build/flasher_args.json
-          retention-days: 30
+          retention-days: 90
+
+  # Publishes the installer to Pages, with the firmware and manifest beside it.
+  #
+  # Off until these are set on GitHub, none of which can be set from here
+  # (docs/RELEASING.md has the commands):
+  #
+  #   Settings > Pages > Source: GitHub Actions
+  #     Otherwise Pages serves README.md through Jekyll and the installer never
+  #     appears.
+  #   Settings > Secrets and variables > Actions > Variables: PAGES_ENABLED = true
+  #     The switch for this job, so pushes to main don't fail before Pages exists.
+  #
+  # Pages on a private repository needs a paid GitHub plan, and the published site
+  # is public either way. That is the point: controllers fetch updates from it
+  # without a token. So this waits until the repository is public.
+  #
+  # Deploys from main, not from a tag, as SigenStorPanel does: the github-pages
+  # environment allows main by default, and a tag needs an easily-misset rule. The
+  # installer therefore offers main's PROJECT_VER, and the version bump is the
+  # gate: pushing to main without one publishes nothing a controller will install.
+  pages:
+    if: github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true' && needs.firmware.outputs.packaged == 'true'
+    runs-on: ubuntu-latest
+    needs: firmware
+    permissions:
+      # A permissions block replaces the defaults, so contents: read has to be
+      # spelled out or checkout fails with "repository not found".
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect the firmware built above
+        uses: actions/download-artifact@v4
+        with:
+          name: release-artifacts
+          path: installer
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: installer
+      # deploy-pages lists this run's artifacts straight after the upload, and on
+      # SigenStorPanel (2026-11-26) the new one took longer than that to appear,
+      # failing with "No artifacts named github-pages". A re-run doesn't help.
+      - name: Let the artifact list catch up
+        run: sleep 20
+      - id: deploy
+        uses: actions/deploy-pages@v4

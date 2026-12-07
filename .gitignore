@@ -20,3 +20,4 @@ secrets/
 # Simulator
 sim/node_modules/
 sim/.state/
+dist/

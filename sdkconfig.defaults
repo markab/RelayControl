@@ -14,3 +14,14 @@ CONFIG_FREERTOS_HZ=1000
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 CONFIG_ESP_TASK_WDT_EN=y
 CONFIG_ESP_TASK_WDT_PANIC=y
+
+# Signed firmware (docs/RELEASING.md). Without hardware secure boot (which burns
+# eFuses, so is a separate decision), the ESP32-S3 checks an update's RSA-3072
+# signature against the key that signed the firmware already running. So every
+# image, including one flashed over USB, must be signed with the same key:
+# tools/flash.sh and tools/package_release.sh sign it. The build itself stays
+# unsigned so CI and pull requests need no key.
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT=y
+# CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES is not set

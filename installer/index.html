@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install RelayControl</title>
+<!--
+  The SigenStorPanel installer page, for RelayControl. ESP Web Tools flashes over
+  WebSerial, so there is no flashing tool to download. WebSerial is Chromium-only
+  and needs HTTPS (or localhost), which GitHub Pages provides.
+
+  The manifest and firmware are served from this same origin, and have to be:
+  GitHub release assets send no access-control-allow-origin header, so a page
+  fetching them from elsewhere is blocked and flashing never starts. CI publishes
+  merged.bin beside its manifest under <slug>/, the same directory controllers
+  read for updates. ESP Web Tools is served from here too, mirrored into vendor/
+  by tools/vendor_installer_deps.sh.
+-->
+<script type="module" src="vendor/esp-web-tools/install-button.js"></script>
+<style>
+  :root { color-scheme: dark light; }
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 40rem; margin: 3rem auto;
+         padding: 0 1.25rem; line-height: 1.55; }
+  h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+  p.sub { color: #888; margin-top: 0; }
+  .board { border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: .6rem;
+           padding: 1rem 1.1rem; margin: 1.5rem 0 2rem; }
+  .board h3 { margin: 0 0 .2rem; font-size: 1.15rem; }
+  .board p { margin: 0 0 .9rem; color: #888; font-size: .9rem; }
+  ol { padding-left: 1.2rem; }
+  li { margin: .4rem 0; }
+  .note { border-left: 3px solid #0a84ff; padding: .6rem 0 .6rem .9rem; margin: 1.5rem 0;
+          background: color-mix(in srgb, currentColor 4%, transparent); }
+  .note.warn { border-left-color: #d29922; }
+  code { background: color-mix(in srgb, currentColor 10%, transparent); padding: .1rem .35rem; border-radius: .25rem; }
+  footer { margin-top: 3rem; color: #888; font-size: .85rem; }
+  a { color: #0a84ff; }
+  .unsupported { color: #888; font-size: .85rem; }
+</style>
+</head>
+<body>
+
+<h1>RelayControl</h1>
+<p class="sub">Garage door controller for Apple Home and Alexa, on a six-relay ESP32-S3 board.</p>
+
+<div class="note">
+  <strong>Use Chrome or Edge on a desktop.</strong> Flashing is over WebSerial. Safari,
+  Firefox and every browser on iPhone or iPad can't do it.
+</div>
+
+<h2>Install</h2>
+
+<div class="board">
+  <h3>Waveshare ESP32-S3-Relay-6CH</h3>
+  <p>Disconnect the door opener's wires first. Plug the board's USB-C port into this
+  computer, press Install and choose its serial port (usually "USB JTAG/serial debug unit").</p>
+  <esp-web-install-button manifest="esp32s3-relay-6ch/manifest.json">
+    <button slot="activate">Install RelayControl</button>
+    <span slot="unsupported" class="unsupported">Open this page in Chrome or Edge on a
+      desktop. WebSerial does not exist in Safari or Firefox.</span>
+    <span slot="not-allowed" class="unsupported">Serial access was blocked; this page must
+      be served over HTTPS.</span>
+  </esp-web-install-button>
+</div>
+
+<p>If the installer cannot connect, hold the board's <strong>BOOT</strong> button while
+plugging in the USB cable, let go, and try again.</p>
+
+<div class="note warn">
+  <strong>Erasing removes the pairings.</strong> On a controller already in use, leave
+  "Erase device" unticked to keep its Wi-Fi, password and Apple Home and Alexa pairings.
+  Erasing makes it a new device: remove it from both apps and add it again.
+</div>
+
+<h2>After flashing</h2>
+<ol>
+  <li>Join the controller's own Wi-Fi network, <code>RelayControl-XXXX</code>. Its
+      password is shown at first start: press Install again and choose <strong>Logs &amp;
+      console</strong>, then press the board's RESET button.</li>
+  <li>Open <code>http://192.168.4.1</code>, choose an admin password, then pick your
+      home Wi-Fi on the Wi-Fi tab.</li>
+  <li>Add it to Apple Home and Alexa with the codes on the Apple Home and Alexa / Matter tabs.</li>
+</ol>
+
+<div class="note">
+  <strong>Only needed once.</strong> This installer is for the first flash and for
+  recovery. After that, update from the controller's Firmware tab.
+</div>
+
+<footer>
+  <a href="https://github.com/markab/RelayControl">Source and releases</a>
+</footer>
+
+</body>
+</html>
