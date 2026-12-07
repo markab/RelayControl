@@ -1,7 +1,8 @@
 // Matter side, for Alexa (and Google / SmartThings). Two presentations, chosen with --matter-type:
 //   window  - Window Covering (Lift, position-aware). What Alexa documents support for today.
 //   closure - Matter 1.5 Closure with the GarageDoor tag. Correct semantics; ecosystem support unconfirmed.
-import { CommissioningServer, Endpoint, Environment, ServerNode, VendorId, ClosureTag } from "@matter/main";
+import { CommissioningServer, Endpoint, Environment, Minutes, ServerNode, VendorId, ClosureTag } from "@matter/main";
+import { DeviceCommissioner, FabricManager } from "@matter/main/protocol";
 import { DescriptorServer } from "@matter/main/behaviors/descriptor";
 import { WindowCoveringServer, MovementDirection } from "@matter/main/behaviors/window-covering";
 import { ClosureControlServer } from "@matter/main/behaviors/closure-control";
@@ -172,10 +173,26 @@ export async function startMatter({ door, identity, port, netIf, type, allowOpen
     log(`Matter: advertising "${identity.name}" as ${isClosure ? "Closure (garage door)" : "Window Covering"} on port ${port}`);
 
     const codes = node.state.commissioning.pairingCodes;
+    const fabrics = () => node.env.get(FabricManager).fabrics;
     return {
         qrPairingCode: codes.qrPairingCode,
         manualPairingCode: codes.manualPairingCode,
         commissioned: () => node.lifecycle.isCommissioned,
+        info: () => ({
+            commissioned: node.lifecycle.isCommissioned,
+            // WindowNotOpen is 0; an unpaired device is always open for pairing.
+            window_open: !node.lifecycle.isCommissioned || node.env.get(DeviceCommissioner).windowStatus !== 0,
+            fabrics: fabrics().map(f => ({ index: f.fabricIndex, label: f.label, vendor_id: f.rootVendorId })),
+        }),
+        setAllowOpen: allow => { sim.allowOpen = allow; },
+        // Multi-admin: let a second app (e.g. Google Home alongside Alexa) pair with the same codes.
+        openWindow: () => node.env.get(DeviceCommissioner).allowBasicCommissioning({ timeout: Minutes(15) }),
+        async removeFabric(index) {
+            const f = fabrics().find(x => x.fabricIndex === index);
+            if (!f) return false;
+            await f.delete();
+            return true;
+        },
         stop: () => node.close(),
     };
 }

@@ -18,6 +18,21 @@ jobs:
       - name: Relay and door logic tests
         run: make -C test/host
 
+  web-api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: sim/package-lock.json
+      - name: Configuration page API tests (simulator)
+        working-directory: sim
+        run: |
+          npm ci
+          npm test
+
   firmware:
     runs-on: ubuntu-latest
     container: espressif/idf:v6.0.2

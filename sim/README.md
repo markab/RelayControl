@@ -21,9 +21,35 @@ The first time, macOS asks whether Node (or your terminal) may **find devices on
 The simulator prints:
 - a HomeKit QR code and setup code
 - a Matter QR code and manual code
-- a control page URL, `http://<your-mac>:808N`, which also works from your phone
+- the configuration page URL, `http://<your-mac>:808N`, which also works from your phone
 
 Keys while it runs: `o` open, `c` close, `s` stop, `i` identify, `q` quit.
+
+## Configuration page
+
+The simulator serves the board's real configuration page (`../web`) and implements its API (`../docs/API.md`). The first visit asks for an admin password. After that you can:
+- drive the door and test each relay (interlock and dead time apply)
+- assign relay roles
+- change the Wi‑Fi, name and hostname
+- see the HomeKit and Matter QR codes and reset the pairing
+- try a firmware upload
+- change the password
+
+Settings are kept in `.state/N/settings.json`, as the board keeps them in NVS.
+
+Simulated or not yet real here:
+- Wi‑Fi scanning returns a fixed list, and saving doesn't reconnect anything.
+- Firmware upload checks the image header and project name but not the signature, and installs nothing.
+- Restart and factory reset log you out.
+- Only the garage door is exposed to HomeKit and Matter, whatever the relay roles say.
+
+Forgot the password: stop the simulator and remove `"admin"` from `.state/N/settings.json`.
+
+Tests for the API, including login throttling, CSRF and validation:
+
+```bash
+npm test
+```
 
 ## Options
 
@@ -31,11 +57,11 @@ Keys while it runs: `o` open, `c` close, `s` stop, `i` identify, `q` quit.
 |---|---|
 | `--name "Garage Left"` | Name shown in the apps; saved per instance |
 | `--instance N` | Run several controllers side by side; each keeps its own identity, codes and pairings (`.state/N/`) |
-| `--matter-type window` | Default. Matter Window Covering, which Alexa documents support for |
+| `--matter-type window` | Default. Matter Window Covering, which Alexa documents support for. Saved; also on the page |
 | `--matter-type closure` | Matter 1.5 Closure tagged GarageDoor. The correct type, but app support is unconfirmed, so this is the test |
-| `--close-only` | Refuse OPEN from Matter/Alexa, the firmware's "allow open" option switched off |
+| `--close-only` | Refuse OPEN from Matter/Alexa, the firmware's "allow open" option switched off. Saved; also on the page |
 | `--no-homekit` / `--no-matter` | Run only one side |
-| `--travel 15` | Door travel time in seconds |
+| `--travel 15` | Door travel time in seconds. Saved; also on the page |
 | `--interface en0` | Network interface to advertise on. Default: the one with the default route. `all` advertises on every interface (not recommended) |
 
 Example, two controllers:

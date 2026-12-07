@@ -11,13 +11,15 @@ export const DoorState = Object.freeze({
 });
 
 export class SimDoor extends EventEmitter {
-    constructor({ travelMs = 12000, pulseMs = 500, reverseDelayMs = 1000, openCh = 1, closeCh = 2, log = console.log } = {}) {
+    // onPulse(input, ms, why) drives the relay; stopMode: "same" (press the moving direction again to stop)
+    // or "opposite" (press the other direction), as door_logic's DOOR_STOP_SAME_INPUT / OPPOSITE_INPUT.
+    constructor({ travelMs = 12000, pulseMs = 500, reverseDelayMs = 1000, stopMode = "same", onPulse, log = console.log } = {}) {
         super();
         this.travelMs = travelMs;
         this.pulseMs = pulseMs;
         this.reverseDelayMs = reverseDelayMs;
-        this.openCh = openCh;
-        this.closeCh = closeCh;
+        this.stopMode = stopMode;
+        this.onPulse = onPulse;
         this.log = log;
         this.state = DoorState.CLOSED;
         this.target = DoorState.CLOSED;
@@ -34,8 +36,14 @@ export class SimDoor extends EventEmitter {
     }
 
     _pulse(input, why) {
-        const ch = input === "open" ? this.openCh : this.closeCh;
-        this.log(`  [relay] CH${ch} (${input.toUpperCase()} input) pulsed ${this.pulseMs} ms  — ${why}`);
+        if (this.onPulse) this.onPulse(input, this.pulseMs, why);
+        else this.log(`  [relay] ${input.toUpperCase()} input pulsed ${this.pulseMs} ms  — ${why}`);
+    }
+
+    // The input that stops the door while it moves in `state`.
+    _stopInput(state) {
+        const moving = state === DoorState.OPENING ? "open" : "close";
+        return this.stopMode === "same" ? moving : moving === "open" ? "close" : "open";
     }
 
     _set(state) {
@@ -54,7 +62,7 @@ export class SimDoor extends EventEmitter {
         if (cmd === "stop") {
             this._pending = null;
             if (this.state === DoorState.OPENING || this.state === DoorState.CLOSING) {
-                this._pulse(this.state === DoorState.OPENING ? "open" : "close", "stop");
+                this._pulse(this._stopInput(this.state), "stop");
                 this._set(DoorState.STOPPED);
             }
             return;
@@ -70,7 +78,7 @@ export class SimDoor extends EventEmitter {
             return;
         }
         if (this.state === against) {
-            this._pulse(this.state === DoorState.OPENING ? "open" : "close", "stop before reversing");
+            this._pulse(this._stopInput(this.state), "stop before reversing");
             this.target = wantEnd;
             this._pending = { input: cmd, at: Date.now() + this.reverseDelayMs };
             this._set(DoorState.STOPPED);

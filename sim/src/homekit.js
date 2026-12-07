@@ -51,19 +51,38 @@ export async function startHomeKit({ door, identity, port, netIf, version, onIde
         svc.updateCharacteristic(Characteristic.ObstructionDetected, door.obstruction);
     });
 
-    await acc.publish({
+    const publishInfo = {
         username: identity.hapUsername,
         pincode: identity.hapPincode,
         setupID: identity.hapSetupId,
         category: Categories.GARAGE_DOOR_OPENER,
         port,
         ...(netIf ? { bind: netIf } : {}),
-    });
+    };
+    await acc.publish(publishInfo);
     log(`HomeKit: advertising "${identity.name}" on port ${port}`);
+
+    const info = () => {
+        const ai = acc._accessoryInfo;
+        return { paired: ai?.paired() ?? false, controllers: ai ? Object.keys(ai.pairedClients).length : 0 };
+    };
     return {
         setupURI: acc.setupURI(),
         pincode: identity.hapPincode,
-        paired: () => acc._accessoryInfo?.paired?.() ?? false,
+        paired: () => info().paired,
+        info,
+        // Forget every controller and advertise as unpaired again, as the firmware's
+        // hap_reset_pairings() will. Restarting the server drops any open sessions.
+        async reset() {
+            const ai = acc._accessoryInfo;
+            if (ai) {
+                for (const u of Object.keys(ai.pairedClients)) delete ai.pairedClients[u];
+                ai.pairedAdminClients = 0;
+                ai.save();
+            }
+            await acc.unpublish();
+            await acc.publish(publishInfo);
+        },
         stop: () => acc.unpublish(),
     };
 }
