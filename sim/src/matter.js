@@ -1,7 +1,7 @@
 // Matter side, for Alexa (and Google / SmartThings). Two presentations, chosen with --matter-type:
 //   window  - Window Covering (Lift, position-aware). What Alexa documents support for today.
 //   closure - Matter 1.5 Closure with the GarageDoor tag. Correct semantics; ecosystem support unconfirmed.
-import { Endpoint, Environment, ServerNode, VendorId, ClosureTag } from "@matter/main";
+import { CommissioningServer, Endpoint, Environment, ServerNode, VendorId, ClosureTag } from "@matter/main";
 import { DescriptorServer } from "@matter/main/behaviors/descriptor";
 import { WindowCoveringServer, MovementDirection } from "@matter/main/behaviors/window-covering";
 import { ClosureControlServer } from "@matter/main/behaviors/closure-control";
@@ -68,6 +68,12 @@ class GarageClosureControlServer extends ClosureControlServer.with(ClosureContro
     }
 }
 
+// matter.js logs its own copy of the pairing QR code at startup. index.js already prints it, labelled for
+// Alexa, so silence this one: a third, unlabelled QR code only causes confusion.
+class QuietCommissioningServer extends CommissioningServer {
+    initiateCommissioning() {}
+}
+
 function closureState(door) {
     const moving = door.state === DoorState.OPENING || door.state === DoorState.CLOSING;
     let position = ClosureControl.CurrentPosition.PartiallyOpened;
@@ -100,7 +106,7 @@ export async function startMatter({ door, identity, port, netIf, type, allowOpen
         ? ClosureDevice.with(DescriptorServer.with("TagList"), GarageClosureControlServer)
         : WindowCoveringDevice.with(GarageWindowCoveringServer);
 
-    const node = await ServerNode.create({
+    const node = await ServerNode.create(ServerNode.RootEndpoint.with(QuietCommissioningServer), {
         id: `relaycontrol-sim-${identity.suffix}`,
         network: { port },
         commissioning: { passcode: identity.matterPasscode, discriminator: identity.matterDiscriminator },
