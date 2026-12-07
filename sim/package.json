@@ -1,0 +1,18 @@
+{
+  "name": "relaycontrol-sim",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Simulated RelayControl garage door controller: HomeKit + Matter on the local network, no board needed",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "@matter/main": "^0.18.1",
+    "hap-nodejs": "^0.14.3",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

@@ -29,6 +29,7 @@ Wi-Fi, the web UI, HomeKit, Matter and OTA come next.
 | `components/door_logic/` | Garage door state machine (plain C): timed travel, optional reed switches |
 | `main/` | `control` (single owner of relays and door), console commands, LED and buzzer |
 | `test/host/` | Unit tests for the plain-C logic; run on the Mac or in CI |
+| `sim/` | Network simulator: a HomeKit garage door and a Matter device for Apple Home and Alexa, no board needed ([sim/README.md](sim/README.md)) |
 | `partitions.csv` | 8 MB layout with two OTA slots and a factory NVS partition for per-device secrets |
 
 ## Build and flash

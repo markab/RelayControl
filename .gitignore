@@ -16,3 +16,7 @@ secrets/
 .vscode/
 .idea/
 .DS_Store
+
+# Simulator
+sim/node_modules/
+sim/.state/
