@@ -1,0 +1,154 @@
+# Device web API
+
+The configuration page (`web/`) talks to the controller only through this API. The firmware and the simulator (`sim/src/web.js`) implement the same contract, so the page can be built and tested on a Mac before the board runs it.
+
+## Conventions
+
+- JSON in and out, under `/api/`. Every change is a `POST` (`esp_http_server` handles that most simply).
+- Errors: an HTTP status code with `{"error": "message"}`.
+  - 400: bad input
+  - 401: not logged in
+  - 403: bad or missing CSRF token
+  - 404: unknown
+  - 409: not possible in the current state
+  - 413: too large
+  - 429: too many attempts (with `retry_after_s`)
+- Every response sets:
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: no-referrer`
+  - `X-Frame-Options: DENY`
+  - `Content-Security-Policy: default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'`
+- API responses also send `Cache-Control: no-store`.
+
+## Authentication
+
+| Rule | Value |
+|---|---|
+| Admin password | 8–64 characters. Stored as PBKDF2-HMAC-SHA256 with a 16-byte random salt, 10 000 iterations. Never stored or returned in clear. |
+| Session | 128-bit random token in cookie `rc_session`, `HttpOnly; SameSite=Strict; Path=/` (plus `Secure` over HTTPS). Expires after 30 min idle. At most 4 sessions; the oldest is dropped. |
+| CSRF | Every `POST` except `/api/setup` and `/api/login` needs header `X-CSRF-Token` equal to the session's token. JSON bodies must be sent as `Content-Type: application/json`. |
+| Login throttling | After 5 failed logins, logins are refused for 30 s. Each further failure doubles the wait, up to 15 min. A success resets the count. |
+| First run | With no admin password set, only `/api/session` and `/api/setup` work. On the board this is the setup access point, where the password and Wi‑Fi are set together. |
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /api/session` | | `{"state": "setup" \| "login" \| "ok", "name", "csrf"?}`. `csrf` is present only when `state` is `ok`. |
+| `POST /api/setup` | `{"password"}` | Sets the first admin password and logs in: `{"csrf"}` and the cookie. 409 once a password exists. |
+| `POST /api/login` | `{"password"}` | `{"csrf"}` and the cookie, or 401/429. |
+| `POST /api/logout` | | `{}` |
+| `POST /api/password` | `{"current", "new"}` | `{}`. Logs out every other session. |
+
+Everything below requires a session.
+
+## Status and control
+
+`GET /api/status`
+
+```json
+{
+  "device": { "name": "Garage Door", "hostname": "relaycontrol-5d73", "ip": "192.168.1.50", "mac": "AA:BB:CC:DD:5D:73",
+              "version": "0.1.0", "uptime_s": 5231, "rssi": -58, "free_heap": 81234, "simulated": false },
+  "door":   { "enabled": true, "state": "closed", "target": "closed", "position": 0, "obstruction": false,
+              "sensors": false, "travel_s": 20 },
+  "relays": [ { "ch": 1, "role": "door_open", "name": "", "on": false }, "... 6 entries" ],
+  "homekit": { "paired": true },
+  "matter":  { "commissioned": false }
+}
+```
+
+- Door `state`: `closed`, `opening`, `open`, `closing` or `stopped`.
+- `position` is percent open. Without sensors it is estimated from the travel time.
+
+| Method and path | Body | Effect |
+|---|---|---|
+| `POST /api/door` | `{"cmd": "open" \| "close" \| "stop"}` | Drives the door state machine. 409 if no door is configured. |
+| `POST /api/relay` | `{"ch": 1-6, "action": "on" \| "off" \| "pulse", "ms"?}` | Test a relay. Door relays accept only `pulse`, at most 2000 ms. Interlock and dead time apply: 409 with the reason. |
+| `POST /api/identify` | | Blinks the LED and beeps. |
+
+## Relay roles
+
+`GET /api/relays/config` returns, and `POST /api/relays/config` takes (whole object):
+
+```json
+{
+  "channels": [
+    { "ch": 1, "role": "door_open",  "name": "",            "pulse_ms": 500 },
+    { "ch": 2, "role": "door_close", "name": "",            "pulse_ms": 500 },
+    { "ch": 3, "role": "momentary",  "name": "Gate",        "pulse_ms": 1000 },
+    { "ch": 4, "role": "light",      "name": "Garage light", "pulse_ms": 500 },
+    { "ch": 5, "role": "unused",     "name": "",            "pulse_ms": 500 },
+    { "ch": 6, "role": "unused",     "name": "",            "pulse_ms": 500 }
+  ],
+  "door": { "pulse_ms": 500, "travel_s": 20, "stop_mode": "same",
+            "closed_sensor_gpio": null, "open_sensor_gpio": null }
+}
+```
+
+`GET` adds read-only `"sensor_gpio_options": [..]`, the GPIOs free for reed switches on this board.
+
+### Roles
+
+| Role | Relay use | HomeKit | Matter |
+|---|---|---|---|
+| `door_open` + `door_close` | One pulse per command | Garage Door Opener | Window Covering (or Closure) |
+| `momentary` | Pulse of `pulse_ms` | Switch that turns itself off | On/Off, auto-off |
+| `switch` | Latching | Switch | On/Off plug-in unit |
+| `light` | Latching | Lightbulb | On/Off light |
+| `unused` | Never energised | Not shown | Not shown |
+
+### Validation
+
+- `door_open` and `door_close` both appear exactly once, or neither appears.
+- `name` is 0–32 characters. It is required for `momentary`, `switch` and `light`.
+- Momentary `pulse_ms` is 100–10000.
+- `door.pulse_ms` is 100–2000.
+- `door.travel_s` is 3–120.
+- `door.stop_mode` is `same` or `opposite`: which input stops a moving door.
+- A sensor GPIO is `null` or one of `sensor_gpio_options`.
+
+### Response
+
+`POST` returns `{"repair_hint": bool}`. It is `true` when the set of exposed devices changed. Apple Home and Alexa may then need the controller removed and added again.
+
+## Wi‑Fi and device
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /api/wifi` | | `{"ssid", "connected", "ip", "rssi", "hostname", "name"}`. The password is never returned. |
+| `GET /api/wifi/scan` | | `{"networks": [{"ssid", "rssi", "secure"}]}`, strongest first |
+| `POST /api/wifi` | `{"ssid", "password"?}` | Saves and reconnects: `{"reconnecting": true}`. If `password` is omitted and the SSID is unchanged, the stored one is kept. |
+| `POST /api/device` | `{"name"?, "hostname"?}` | Name 1–32 characters. Hostname is 1–32 of `a-z 0-9 -`, not starting or ending with `-`. |
+
+## Apple Home and Matter
+
+`GET /api/pairing`
+
+```json
+{
+  "homekit": { "setup_code": "292-74-726", "setup_uri": "X-HM://...", "qr": { "size": 25, "rows": ["1111111010..."] },
+               "paired": true, "controllers": 2 },
+  "matter":  { "manual_code": "11673851856", "qr_payload": "MT:...", "qr": { "size": 25, "rows": ["..."] },
+               "commissioned": false, "window_open": true,
+               "fabrics": [ { "index": 1, "label": "", "vendor_id": 4631 } ],
+               "allow_open": true, "type": "window" }
+}
+```
+
+`qr` is the QR code module matrix: `rows[y][x] == "1"` is dark. The device builds it (firmware: `espressif/qrcode`), so the page needs no QR library.
+
+| Method and path | Body | Effect |
+|---|---|---|
+| `POST /api/homekit/reset` | | Removes all HomeKit pairings; the device can be added again. |
+| `POST /api/matter` | `{"allow_open"?, "type"?: "window" \| "closure"}` | `allow_open` applies immediately. `type` applies after a restart and needs re-pairing. |
+| `POST /api/matter/window` | | Opens a 15-minute pairing window, to add a second app (multi-admin). |
+| `POST /api/matter/remove` | `{"fabric_index"}` | Removes one paired app. |
+
+## Firmware and maintenance
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /api/firmware` | | `{"version", "project", "build_date", "idf", "partition", "max_size"}` |
+| `POST /api/firmware` | Raw image, `Content-Type: application/octet-stream` | Checks the ESP image header and project name, and verifies the signature (`CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT`). Writes to the other OTA slot, then `{"version", "reboot": true}` and restarts. The new image must pass its self-test or the bootloader rolls back. |
+| `GET /api/update/check` | | `{"configured": false}` until the repo is public. Then `{"configured": true, "current", "latest", "available", "notes_url"}` from the Pages manifest. Applying an update always needs a confirm on the page. |
+| `POST /api/reboot` | | `{}`, then restarts. |
+| `POST /api/factory-reset` | `{"confirm": "factory reset"}` | Erases settings, Wi‑Fi, the admin password and all HomeKit and Matter pairings. Keeps the per-device codes in `fctry`. Then restarts into setup. |

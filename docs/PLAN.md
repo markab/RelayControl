@@ -112,6 +112,7 @@ Defaults: Garage door uses Open = CH1 and Close = CH2, with a 500 ms pulse, a mi
 
 **Phase 2, Wi‑Fi, config store and web UI v1**
 - Setup AP, STA, mDNS name, admin password, Control page and Relays page.
+- The page (`web/`) and its API contract (`docs/API.md`) were built first against the simulator. The firmware serves the same files gzipped (`EMBED_FILES`) and implements the same API. The simulator's API tests (`sim/test/`) describe the expected behaviour.
 
 **Phase 3, HomeKit and Matter**
 - 3a: HomeKit Garage Door Opener. Pair with Apple Home and test the tile, Siri and CarPlay.

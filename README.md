@@ -19,7 +19,7 @@ The full plan is in [docs/PLAN.md](docs/PLAN.md).
 - the RGB LED and buzzer
 - a serial console
 
-Wi-Fi, the web UI, HomeKit, Matter and OTA come next.
+Wi-Fi, HomeKit, Matter and OTA come next. The configuration page already runs on the simulator.
 
 ## Layout
 
@@ -28,6 +28,8 @@ Wi-Fi, the web UI, HomeKit, Matter and OTA come next.
 | `components/relay_driver/` | `relay_logic` (interlock, dead time, pulses; plain C) and `relay_driver` (GPIO) |
 | `components/door_logic/` | Garage door state machine (plain C): timed travel, optional reed switches |
 | `main/` | `control` (single owner of relays and door), console commands, LED and buzzer |
+| `web/` | The configuration page (plain HTML/JS/CSS, about 13 KB gzipped). The firmware will embed it; the simulator serves it today |
+| `docs/API.md` | The device web API the page uses: auth, CSRF, relays, Wi‑Fi, pairing, firmware |
 | `test/host/` | Unit tests for the plain-C logic; run on the Mac or in CI |
 | `sim/` | Network simulator: a HomeKit garage door and a Matter device for Apple Home and Alexa, no board needed ([sim/README.md](sim/README.md)) |
 | `partitions.csv` | 8 MB layout with two OTA slots and a factory NVS partition for per-device secrets |

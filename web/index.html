@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>RelayControl</title>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<!-- First run: no admin password yet -->
+<main id="view-setup" class="gate" hidden>
+  <form id="setup-form" class="card narrow">
+    <h1>Set up <span class="dev-name">RelayControl</span></h1>
+    <p class="muted">Choose an admin password. It protects every setting and control on this page. There is no default and no way to recover it other than a factory reset.</p>
+    <label>Admin password <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="64" required></label>
+    <label>Confirm password <input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="64" required></label>
+    <button class="primary" type="submit">Set password</button>
+    <p class="form-error" role="alert"></p>
+  </form>
+</main>
+
+<!-- Login -->
+<main id="view-login" class="gate" hidden>
+  <form id="login-form" class="card narrow">
+    <h1 class="dev-name">RelayControl</h1>
+    <label>Admin password <input type="password" name="password" autocomplete="current-password" maxlength="64" required autofocus></label>
+    <button class="primary" type="submit">Log in</button>
+    <p class="form-error" role="alert"></p>
+  </form>
+</main>
+
+<!-- Main app -->
+<div id="view-app" hidden>
+  <header class="topbar">
+    <div class="who">
+      <h1 class="dev-name">RelayControl</h1>
+      <p class="muted small" id="dev-meta"></p>
+    </div>
+    <div class="actions">
+      <button id="btn-identify" type="button" title="Blink the LED and beep, to find this controller">Identify</button>
+      <button id="btn-logout" type="button">Log out</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="control" aria-selected="true">Control</button>
+    <button role="tab" data-tab="relays">Relays</button>
+    <button role="tab" data-tab="wifi">Wi‑Fi</button>
+    <button role="tab" data-tab="homekit">Apple Home</button>
+    <button role="tab" data-tab="matter">Alexa / Matter</button>
+    <button role="tab" data-tab="firmware">Firmware</button>
+    <button role="tab" data-tab="security">Security</button>
+  </nav>
+
+  <!-- Control -->
+  <section id="tab-control" class="tab" role="tabpanel">
+    <div class="card" id="door-card">
+      <div class="row space">
+        <h2>Garage door</h2>
+        <span class="pill" id="door-state">—</span>
+      </div>
+      <div class="bar" aria-hidden="true"><div class="bar-fill" id="door-bar"></div></div>
+      <p class="muted small" id="door-detail"></p>
+      <div class="row buttons">
+        <button class="primary big" data-door="open" type="button">Open</button>
+        <button class="big" data-door="stop" type="button">Stop</button>
+        <button class="primary big" data-door="close" type="button">Close</button>
+      </div>
+      <p class="muted small" id="door-nosensor">No door sensors fitted: the state is assumed from the last command and the travel time.</p>
+    </div>
+    <div class="card" id="door-none" hidden>
+      <h2>Garage door</h2>
+      <p class="muted">No relays are assigned to a garage door. Set them up on the Relays tab.</p>
+    </div>
+
+    <div class="card">
+      <h2>Relays</h2>
+      <p class="muted small">Test each relay. Door relays only pulse, and the open and close relays can never be on together.</p>
+      <ul class="relay-list" id="relay-list"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Device</h2>
+      <dl class="facts" id="device-facts"></dl>
+    </div>
+  </section>
+
+  <!-- Relays -->
+  <section id="tab-relays" class="tab" role="tabpanel" hidden>
+    <form id="relays-form" class="card">
+      <h2>Relay roles</h2>
+      <p class="muted small">Give each relay a job. This decides what Apple Home and Alexa show. Changing which devices exist may mean removing and re-adding the controller in those apps.</p>
+      <div class="table-wrap">
+        <table class="relays">
+          <thead><tr><th>Relay</th><th>Role</th><th>Name in apps</th><th>Pulse (ms)</th></tr></thead>
+          <tbody id="relays-rows"></tbody>
+        </table>
+      </div>
+
+      <h3>Garage door</h3>
+      <div class="grid">
+        <label>Pulse length (ms) <input type="number" name="door_pulse_ms" min="100" max="2000" step="50" required></label>
+        <label>Travel time (s) <input type="number" name="door_travel_s" min="3" max="120" step="1" required>
+          <span class="hint">Time a full open and a full close; use the longer.</span></label>
+        <label>To stop a moving door
+          <select name="door_stop_mode">
+            <option value="same">press the same button again</option>
+            <option value="opposite">press the opposite button</option>
+          </select></label>
+        <label>Closed sensor <select name="door_closed_sensor"></select></label>
+        <label>Open sensor <select name="door_open_sensor"></select></label>
+      </div>
+      <div class="row">
+        <button class="primary" type="submit">Save</button>
+        <button type="button" id="relays-revert">Revert</button>
+      </div>
+      <p class="form-error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Wi-Fi -->
+  <section id="tab-wifi" class="tab" role="tabpanel" hidden>
+    <div class="card">
+      <h2>Connection</h2>
+      <dl class="facts" id="wifi-facts"></dl>
+    </div>
+    <form id="wifi-form" class="card">
+      <h2>Change network</h2>
+      <div class="row"><button type="button" id="wifi-scan">Scan for networks</button></div>
+      <ul class="pick-list" id="wifi-networks"></ul>
+      <label>Network name (SSID) <input name="ssid" maxlength="32" required autocomplete="off"></label>
+      <label>Password <input type="password" name="password" maxlength="64" autocomplete="new-password" placeholder="Leave blank to keep the saved one">
+      </label>
+      <button class="primary" type="submit">Save and reconnect</button>
+      <p class="muted small">If the new network doesn't work, the controller goes back to its setup access point after 2 minutes.</p>
+      <p class="form-error" role="alert"></p>
+    </form>
+    <form id="device-form" class="card">
+      <h2>Name</h2>
+      <label>Device name <input name="name" maxlength="32" required>
+        <span class="hint">Shown on this page and offered to Apple Home and Alexa when adding the controller.</span></label>
+      <label>Hostname <input name="hostname" maxlength="32" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" required>
+        <span class="hint">Reach this page at <b id="host-preview"></b>.local</span></label>
+      <button class="primary" type="submit">Save</button>
+      <p class="form-error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Apple Home -->
+  <section id="tab-homekit" class="tab" role="tabpanel" hidden>
+    <div class="card pairing">
+      <h2>Apple Home</h2>
+      <div class="pair-body">
+        <div class="qr" id="hk-qr"></div>
+        <div>
+          <p class="code" id="hk-code"></p>
+          <p><span class="pill" id="hk-status"></span></p>
+          <ol class="steps">
+            <li>Home app → <b>+</b> → Add Accessory.</li>
+            <li>Scan the code, or tap “More options” and type the setup code.</li>
+            <li>Tap <b>Add Anyway</b> at the uncertified accessory warning.</li>
+          </ol>
+          <p class="muted small">Garage doors work with Siri (your iPhone must be unlocked to open), CarPlay and, through a home hub, away from home.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Reset HomeKit pairing</h2>
+      <p class="muted small">Removes this controller from every Apple Home it belongs to, so it can be added again. Remove it in the Home app too.</p>
+      <button class="danger" type="button" id="hk-reset">Reset HomeKit pairing</button>
+    </div>
+  </section>
+
+  <!-- Matter -->
+  <section id="tab-matter" class="tab" role="tabpanel" hidden>
+    <div class="card pairing">
+      <h2>Alexa and other Matter apps</h2>
+      <div class="pair-body">
+        <div class="qr" id="mt-qr"></div>
+        <div>
+          <p class="code" id="mt-code"></p>
+          <p><span class="pill" id="mt-status"></span></p>
+          <ol class="steps">
+            <li>Alexa app → Devices → <b>+</b> → Add Device → Other → Matter.</li>
+            <li>Say yes to the Matter logo, then scan the code or type the number.</li>
+          </ol>
+          <p class="muted small">Add Apple Home with the Apple Home tab, not with this code, or the door appears twice.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Paired apps</h2>
+      <ul class="pick-list" id="mt-fabrics"></ul>
+      <button type="button" id="mt-window">Open pairing window (15 min)</button>
+      <p class="muted small">Needed to add a second Matter app once one is already paired.</p>
+    </div>
+    <form class="card" id="matter-form">
+      <h2>Settings</h2>
+      <label class="check"><input type="checkbox" name="allow_open"> Allow <b>open</b> from Alexa and Matter</label>
+      <p class="muted small">Alexa does not ask for a voice PIN for this kind of device. Untick to make Alexa close-only; open from Apple Home or this page instead.</p>
+      <label>Show the door in Matter apps as
+        <select name="type">
+          <option value="window">Window covering (works with Alexa today)</option>
+          <option value="closure">Garage door, Matter 1.5 Closure (app support unconfirmed)</option>
+        </select>
+        <span class="hint">A change takes effect after a restart, and the door must then be re-added in the apps.</span></label>
+      <button class="primary" type="submit">Save</button>
+      <p class="form-error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Firmware -->
+  <section id="tab-firmware" class="tab" role="tabpanel" hidden>
+    <div class="card">
+      <h2>Installed</h2>
+      <dl class="facts" id="fw-facts"></dl>
+      <button type="button" id="fw-check">Check for update</button>
+      <p class="muted small" id="fw-check-result"></p>
+    </div>
+    <form class="card" id="fw-form">
+      <h2>Install from file</h2>
+      <p class="muted small">Choose a signed <code>firmware-*.bin</code> from a RelayControl release. Unsigned or foreign images are refused, and a new version that fails its start-up check rolls back automatically.</p>
+      <input type="file" name="image" accept=".bin,application/octet-stream" required>
+      <progress id="fw-progress" max="100" value="0" hidden></progress>
+      <button class="primary" type="submit">Install</button>
+      <p class="form-error" role="alert"></p>
+    </form>
+    <div class="card">
+      <h2>Restart</h2>
+      <button type="button" id="btn-reboot">Restart controller</button>
+      <p class="muted small">The door relays stay off while it restarts.</p>
+    </div>
+    <form class="card" id="reset-form">
+      <h2>Factory reset</h2>
+      <p class="muted small">Erases Wi‑Fi, the admin password, relay roles and all Apple Home and Matter pairings. The controller restarts into its setup access point. Type <b>factory reset</b> to confirm.</p>
+      <input name="confirm" autocomplete="off" placeholder="factory reset">
+      <button class="danger" type="submit">Factory reset</button>
+      <p class="form-error" role="alert"></p>
+    </form>
+  </section>
+
+  <!-- Security -->
+  <section id="tab-security" class="tab" role="tabpanel" hidden>
+    <form class="card" id="password-form">
+      <h2>Change admin password</h2>
+      <label>Current password <input type="password" name="current" autocomplete="current-password" maxlength="64" required></label>
+      <label>New password <input type="password" name="new" autocomplete="new-password" minlength="8" maxlength="64" required></label>
+      <label>Confirm new password <input type="password" name="confirm" autocomplete="new-password" minlength="8" maxlength="64" required></label>
+      <button class="primary" type="submit">Change password</button>
+      <p class="muted small">Other logged-in browsers are logged out.</p>
+      <p class="form-error" role="alert"></p>
+    </form>
+  </section>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
