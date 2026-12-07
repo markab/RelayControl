@@ -8,7 +8,7 @@ Garage door controller firmware for the **Waveshare ESP32-S3-Relay-6CH**, a six-
 
 It needs no cloud service or account of its own. Commands stay on your home network, except when Apple Home or Alexa relays them from outside through your Apple home hub or Echo.
 
-> **Status: in development, not released.** The firmware on `main` is the **bring-up build**: relays, door logic, LED, buzzer and a USB serial console, for testing the board and wiring. Wi‑Fi, the web page, HomeKit, Matter and network updates are being built on the [`develop`](https://github.com/markab/RelayControl/tree/develop) branch and come to `main` with the first release. The [simulator](sim/README.md) already runs the web page and pairs with Apple Home on a Mac. Nothing has been tested on real hardware yet.
+> **Status: in development, not released.** The full firmware (Wi‑Fi, the web page, HomeKit, Matter and signed updates) is written and builds on the [`develop`](https://github.com/markab/RelayControl/tree/develop) branch, but hasn't run on a board yet. `main` keeps the **bring-up build** (relays, door logic, LED, buzzer and a USB serial console) until the first release. The [simulator](sim/README.md) runs the same web page and pairs with Apple Home on a Mac.
 
 ## Contents
 
@@ -85,7 +85,7 @@ To build and flash it yourself instead, see [Building it yourself](#building-it-
 
 ## First setup
 
-Not in the bring-up build on `main` yet: this is how the first release sets up.
+How the full firmware sets up (not yet tried on a board).
 
 1. The controller starts its own Wi‑Fi network, `RelayControl-XXXX`. Its password is shown on the USB console at first start, which the web installer can display (**Logs & console**).
 2. Join that network and open `http://192.168.4.1`. Choose an admin password, then pick your home Wi‑Fi on the **Wi‑Fi** tab.
@@ -126,7 +126,7 @@ New versions are published on this repository's [Pages site](https://markab.gith
 
 Every image is signed. A controller only installs one signed with the same key as the firmware it's running, checks the download first, and goes back to the previous version by itself if the new one fails to start properly.
 
-Online updates switch on with the first release. Until then, use **Install from file** with a `firmware-*.bin` from a release.
+Until the first release is published, **Check for update** says there isn't one yet; **Install from file** takes any signed `firmware.bin`.
 
 ## Security
 
@@ -222,9 +222,16 @@ cd sim && npm install && npm start
 
 | Path | What |
 |---|---|
-| `main/` | Start-up, the single owner of relays and door (`control`), console commands, LED and buzzer |
+| `main/` | Start-up order, update self-test, status LED and BOOT button, console commands |
+| `components/control/` | The single owner of relays and door: roles, sensors, position; LED and buzzer |
 | `components/relay_driver/` | Relay interlock, dead time and pulses (`relay_logic`, plain C) and the GPIO driver |
 | `components/door_logic/` | Garage door state machine (plain C): timed travel, optional reed switches |
+| `components/settings/` | Saved settings (NVS) and the per-device identity: setup codes, setup network password |
+| `components/net/` | Wi‑Fi, the setup network, `relaycontrol-xxxx.local` and network time |
+| `components/web_ui/` | Web server: the page, login and the API in `docs/API.md` |
+| `components/updater/` | Firmware install from an upload or from the Pages release |
+| `components/homekit_bridge/` | Apple Home (esp-homekit-sdk, in `third_party/`) |
+| `components/matter_bridge/` | Matter for Alexa and Google (esp-matter) |
 | `web/` | The web page (plain HTML, JavaScript and CSS, about 13 KB gzipped) |
 | `docs/API.md` | The controller's web API and the release manifest format |
 | `installer/` | The web installer page published on Pages |

@@ -108,7 +108,7 @@ Everything below requires a session.
 
 ### Response
 
-`POST` returns `{"repair_hint": bool}`. It is `true` when the set of exposed devices changed. Apple Home and Alexa may then need the controller removed and added again.
+`POST` returns `{"repair_hint": bool}`. It is `true` when the set of exposed devices changed. Apple Home and Alexa may then need the controller removed and added again. The controller then also returns `"reboot": true` and restarts, because it builds its HomeKit and Matter devices at start-up (the simulator doesn't).
 
 ## Wi‑Fi and device
 
@@ -138,8 +138,8 @@ Everything below requires a session.
 
 | Method and path | Body | Effect |
 |---|---|---|
-| `POST /api/homekit/reset` | | Removes all HomeKit pairings; the device can be added again. |
-| `POST /api/matter` | `{"allow_open"?, "type"?: "window" \| "closure"}` | `allow_open` applies immediately. `type` applies after a restart and needs re-pairing. |
+| `POST /api/homekit/reset` | | Removes all HomeKit pairings; the device can be added again. The controller returns `{"reboot": true}` and restarts a second later (the HomeKit SDK does). |
+| `POST /api/matter` | `{"allow_open"?, "type"?: "window" \| "closure"}` | `allow_open` applies immediately. `type` applies after a restart and needs re-pairing. The firmware doesn't build the Closure type yet and answers 400 for it. |
 | `POST /api/matter/window` | | Opens a 15-minute pairing window, to add a second app (multi-admin). |
 | `POST /api/matter/remove` | `{"fabric_index"}` | Removes one paired app. |
 
@@ -149,7 +149,7 @@ Everything below requires a session.
 |---|---|---|
 | `GET /api/firmware` | | `{"version", "project", "build_date", "idf", "partition", "max_size"}` |
 | `POST /api/firmware` | Raw image, `Content-Type: application/octet-stream` | Checks the ESP image header and project name, and verifies the signature (`CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT`). Writes to the other OTA slot, then `{"version", "reboot": true}` and restarts. The new image must pass its self-test or the bootloader rolls back. |
-| `GET /api/update/check` | | `{"configured": false}` while no manifest address is built in (`CONFIG_RC_UPDATE_MANIFEST_URL`, empty until the repository is public). Then reads the release manifest and returns `{"configured": true, "current", "latest", "available", "size", "notes_url"}`. `502` with `error` if the update site can't be reached, or the manifest is invalid or for another board. |
+| `GET /api/update/check` | | `{"configured": false}` if no manifest address is built in (`CONFIG_RC_UPDATE_MANIFEST_URL`, the Pages manifest by default). Then reads the release manifest and returns `{"configured": true, "current", "latest", "available", "size", "notes_url"}`. `502` with `error` if the update site can't be reached, no release is published yet, or the manifest is invalid or for another board. |
 | `POST /api/update/install` | `{"version"}` | Installs the version the person confirmed. Re-reads the manifest: `409` if its version has changed since the check, or isn't newer than the running one. Downloads `ota.path` from beside the manifest (HTTPS, certificate checked), checks its size and SHA-256, then writes it to the other OTA slot, which also verifies its signature. Then `{"version", "reboot": true}` and restarts. The new image must pass its self-test or the bootloader rolls back. |
 | `POST /api/reboot` | | `{}`, then restarts. |
 | `POST /api/factory-reset` | `{"confirm": "factory reset"}` | Erases settings, Wi‑Fi, the admin password and all HomeKit and Matter pairings. Keeps the per-device codes in `fctry`. Then restarts into setup. |

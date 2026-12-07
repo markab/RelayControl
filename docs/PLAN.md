@@ -131,8 +131,8 @@ Defaults: Garage door uses Open = CH1 and Close = CH2, with a 500 ms pulse, a mi
 
 **Phase 4, OTA**
 - Done ahead of the board (Dec 2026): signed-app config (RSA-3072, verified on update, no eFuses), signing tools, release packaging and Pages manifest, web installer, and the update check and install API, page and simulator (docs/RELEASING.md, docs/API.md).
-- Still to do on the board: the firmware side of `POST /api/firmware` and `POST /api/update/install` (esp_https_ota with the certificate bundle), the rollback self-test, and a deliberate bad-update test.
-- After the repo goes public: set `CONFIG_RC_UPDATE_MANIFEST_URL` and switch on Pages. Updates always need a **confirm before apply** on each device.
+- Firmware side written on `develop` (Dec 2026): upload and online install (`components/updater`, HTTPS with the certificate bundle, size and SHA-256 checked, signature checked by `esp_ota_end`), and the rollback self-test. Still to do on the board: a real update and a deliberate bad-update test.
+- Repo public, Pages on and `CONFIG_RC_UPDATE_MANIFEST_URL` pointing at it (Dec 2026). Updates always need a **confirm before apply** on each device.
 
 **Phase 5, release v0.1.0**
 - Security review pass.

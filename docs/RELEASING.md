@@ -51,7 +51,7 @@ Pages on a private repository needs a paid GitHub plan. The published site is pu
    gh variable set PAGES_ENABLED --body true --repo markab/RelayControl
    ```
 
-3. In `main/Kconfig.projbuild` (or `sdkconfig.defaults`), set `CONFIG_RC_UPDATE_MANIFEST_URL` to `https://markab.github.io/RelayControl/esp32s3-relay-6ch/manifest.json`, so the Firmware tab can check for updates. Release that as a new version.
+3. `CONFIG_RC_UPDATE_MANIFEST_URL` in `main/Kconfig.projbuild` already points at `https://markab.github.io/RelayControl/esp32s3-relay-6ch/manifest.json`, so the Firmware tab checks there. A fork publishing elsewhere changes it.
 4. Re-run the latest `build` workflow on `main`. The installer is then at <https://markab.github.io/RelayControl/>.
 
 ## Cutting a release
@@ -79,7 +79,7 @@ Each step that publishes something or reaches a controller is done only after yo
 
 5. Update each controller from its Firmware tab, one at a time, and check the door works before moving on.
 
-After the first release, work moves to a `develop` branch and reaches `main` by pull request, one per release.
+Firmware work happens on `develop`, which builds in CI but publishes nothing. It reaches `main`, and so Pages, only when a release is ready.
 
 ## Checking a build locally
 
