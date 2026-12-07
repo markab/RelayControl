@@ -1,0 +1,45 @@
+name: build
+
+# Every push and pull request runs the host tests and builds the firmware, so
+# breakage is caught without hardware. Release packaging (Pages manifest, tagged
+# GitHub Releases) is added at the release phase, following SigenStorPanel.
+on:
+  push:
+    branches: [main, develop]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Relay and door logic tests
+        run: make -C test/host
+
+  firmware:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.0.2
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: bash
+        run: |
+          . $IDF_PATH/export.sh
+          idf.py set-target esp32s3
+          idf.py build
+          idf.py size
+
+      - name: Keep firmware and ELF
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ github.sha }}
+          path: |
+            build/relaycontrol.bin
+            build/relaycontrol.elf
+            build/bootloader/bootloader.bin
+            build/partition_table/partition-table.bin
+            build/flasher_args.json
+          retention-days: 30

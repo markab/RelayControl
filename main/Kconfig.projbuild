@@ -1,0 +1,40 @@
+menu "RelayControl"
+
+    config RC_RELAY_ACTIVE_HIGH
+        bool "Relays energise when their GPIO is high"
+        default y
+        help
+            Confirm on the board during bring-up. If the relays click on at boot
+            and off when commanded on, turn this off.
+
+    config RC_DOOR_OPEN_CHANNEL
+        int "Default relay channel for door OPEN (up/stop), 1-6"
+        range 1 6
+        default 1
+
+    config RC_DOOR_CLOSE_CHANNEL
+        int "Default relay channel for door CLOSE (down/stop), 1-6"
+        range 1 6
+        default 2
+
+    config RC_DOOR_PULSE_MS
+        int "Default door pulse length (ms)"
+        range 100 3000
+        default 500
+
+    config RC_DOOR_TRAVEL_MS
+        int "Default door travel time (ms)"
+        range 1000 120000
+        default 20000
+
+    config RC_RELAY_DEAD_TIME_MS
+        int "Minimum gap between interlocked relays (ms)"
+        range 0 5000
+        default 300
+
+    config RC_MOMENTARY_MAX_ON_MS
+        int "Safety cut-off for momentary (door) relays (ms)"
+        range 500 10000
+        default 2000
+
+endmenu
