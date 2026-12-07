@@ -1,28 +1,453 @@
+/*
+ * The controller over Matter, for Alexa, Google Home and SmartThings.
+ *
+ *   endpoint 0      root node (name from settings, configuration version bumped when the
+ *                   endpoints change)
+ *   door            Window Covering, lift + position aware: 0 % (100ths) is open,
+ *                   10000 is closed. UpOrOpen / DownOrClose / GoToLiftPercentage reach the
+ *                   delegate, which presses the door's buttons through control.
+ *   outputs         On/Off Plug-in Unit (momentary, switch) or On/Off Light (light).
+ *
+ * Commissioning uses identity.h's passcode, discriminator and salt (a custom
+ * CommissionableDataProvider), never the SDK's test values. The device attestation
+ * certificate is still Espressif's test DAC (vendor 0xFFF1): an uncertified device.
+ *
+ * Door and relay changes from elsewhere (web page, HomeKit, sensors) arrive through a
+ * control listener and are written to the attributes on the Matter thread.
+ */
 #include "matter_bridge.h"
 
-#include <string.h>
+#include <atomic>
+#include <string>
 
-/* Placeholder until the bridge is built: Matter reported as off. */
+#include <app-common/zap-generated/attributes/Accessors.h>
+#include <app/clusters/window-covering-server/window-covering-server.h>
+#include <app/server/Server.h>
+#include <crypto/CHIPCryptoPAL.h>
+#include <esp_matter.h>
+#include <esp_matter_providers.h>
+#include <platform/CommissionableDataProvider.h>
+#include <platform/PlatformManager.h>
+#include <setup_payload/ManualSetupPayloadGenerator.h>
+#include <setup_payload/QRCodeSetupPayloadGenerator.h>
+
+#include "control.h"
+#include "esp_log.h"
+#include "identity.h"
+#include "indicators.h"
+#include "nvs.h"
+#include "settings.h"
+
+using namespace esp_matter;
+using namespace chip::app::Clusters;
+using chip::app::Clusters::WindowCovering::NPercent100ths;
+
+static const char *TAG = "matter";
+
+static constexpr uint16_t kNoEndpoint = 0xFFFF;
+static constexpr uint16_t kOpen = 0, kClosed = 10000;
+static constexpr uint32_t kSpake2pIterations = 1000;
+
+static bool s_running;
+static uint16_t s_door_ep = kNoEndpoint;
+static uint16_t s_ch_ep[RC_CHANNELS];
+static int8_t s_last_on[RC_CHANNELS];
+static std::atomic<bool> s_allow_open{true};
+static std::atomic<bool> s_sync_pending{false};
+static char s_manual[24], s_qr[40];
+
+/* ---------- commissioning data from identity.h ---------- */
+
+class IdentityCommissionableData : public chip::DeviceLayer::CommissionableDataProvider {
+public:
+    CHIP_ERROR GetSetupDiscriminator(uint16_t &d) override
+    {
+        d = identity_get()->matter_discriminator;
+        return CHIP_NO_ERROR;
+    }
+    CHIP_ERROR SetSetupDiscriminator(uint16_t) override { return CHIP_ERROR_NOT_IMPLEMENTED; }
+    CHIP_ERROR GetSpake2pIterationCount(uint32_t &n) override
+    {
+        n = kSpake2pIterations;
+        return CHIP_NO_ERROR;
+    }
+    CHIP_ERROR GetSpake2pSalt(chip::MutableByteSpan &salt) override
+    {
+        const rc_identity_t *id = identity_get();
+        return chip::CopySpanToMutableSpan(chip::ByteSpan(id->matter_salt, sizeof(id->matter_salt)), salt);
+    }
+    CHIP_ERROR GetSpake2pVerifier(chip::MutableByteSpan &buf, size_t &len) override
+    {
+        if (!mHaveVerifier) {
+            const rc_identity_t *id = identity_get();
+            chip::Crypto::Spake2pVerifier v;
+            ReturnErrorOnFailure(v.Generate(kSpake2pIterations, chip::ByteSpan(id->matter_salt, sizeof(id->matter_salt)),
+                                            id->matter_passcode));
+            chip::MutableByteSpan out(mVerifier);
+            ReturnErrorOnFailure(v.Serialize(out));
+            mHaveVerifier = true;
+        }
+        len = sizeof(mVerifier);
+        return chip::CopySpanToMutableSpan(chip::ByteSpan(mVerifier), buf);
+    }
+    CHIP_ERROR GetSetupPasscode(uint32_t &p) override
+    {
+        p = identity_get()->matter_passcode;
+        return CHIP_NO_ERROR;
+    }
+    CHIP_ERROR SetSetupPasscode(uint32_t) override { return CHIP_ERROR_NOT_IMPLEMENTED; }
+
+private:
+    chip::Crypto::Spake2pVerifierSerialized mVerifier;
+    bool mHaveVerifier = false;
+};
+
+static IdentityCommissionableData s_commissionable;
+
+/* ---------- state to attributes (Matter thread) ---------- */
+
+static void sync_work(intptr_t)
+{
+    s_sync_pending = false;
+    control_status_t c;
+    control_get_status(&c);
+
+    if (s_door_ep != kNoEndpoint) {
+        uint16_t cur = (uint16_t)((100 - c.door_position) * 100);
+        uint16_t tgt;
+        switch (c.door_state) {
+        case DOOR_OPEN: tgt = cur = kOpen; break;
+        case DOOR_CLOSED: tgt = cur = kClosed; break;
+        case DOOR_OPENING: tgt = kOpen; break;
+        case DOOR_CLOSING: tgt = kClosed; break;
+        default: tgt = cur; break; /* stopped part-way */
+        }
+        NPercent100ths t;
+        WindowCovering::Attributes::TargetPositionLiftPercent100ths::Get(s_door_ep, t);
+        if (t.IsNull() || t.Value() != tgt) {
+            WindowCovering::Attributes::TargetPositionLiftPercent100ths::Set(s_door_ep, tgt);
+        }
+        NPercent100ths now;
+        WindowCovering::Attributes::CurrentPositionLiftPercent100ths::Get(s_door_ep, now);
+        if (now.IsNull() || now.Value() != cur) {
+            WindowCovering::LiftPositionSet(s_door_ep, NPercent100ths(cur));
+        }
+    }
+
+    for (int i = 0; i < RC_CHANNELS && i < c.relay_count; i++) {
+        if (s_ch_ep[i] != kNoEndpoint && s_last_on[i] != (int8_t)c.relay_on[i]) {
+            s_last_on[i] = c.relay_on[i];
+            esp_matter_attr_val_t v = esp_matter_bool(c.relay_on[i]);
+            attribute::report(s_ch_ep[i], OnOff::Id, OnOff::Attributes::OnOff::Id, &v);
+        }
+    }
+}
+
+static void on_change(void)
+{
+    if (s_running && !s_sync_pending.exchange(true)) {
+        if (chip::DeviceLayer::PlatformMgr().ScheduleWork(sync_work, 0) != CHIP_NO_ERROR) {
+            s_sync_pending = false;
+        }
+    }
+}
+
+/* ---------- door commands ---------- */
+
+class DoorDelegate : public WindowCovering::WindowCoveringDelegate {
+public:
+    CHIP_ERROR HandleMovement(WindowCovering::WindowCoveringType type) override
+    {
+        if (type != WindowCovering::WindowCoveringType::Lift) {
+            return CHIP_NO_ERROR;
+        }
+        NPercent100ths target;
+        WindowCovering::Attributes::TargetPositionLiftPercent100ths::Get(mEndpoint, target);
+        bool open = target.IsNull() || target.Value() <= 5000;
+        if (open && !s_allow_open) {
+            ESP_LOGW(TAG, "open from Matter refused: \"Allow open\" is off");
+            sync_work(0); /* put the target back */
+            return CHIP_ERROR_INCORRECT_STATE;
+        }
+        ESP_LOGI(TAG, "door %s from Matter", open ? "open" : "close");
+        door_err_t e = control_door(open ? DOOR_CMD_OPEN : DOOR_CMD_CLOSE);
+        if (e != DOOR_OK) {
+            sync_work(0);
+            return CHIP_ERROR_INCORRECT_STATE;
+        }
+        return CHIP_NO_ERROR;
+    }
+
+    CHIP_ERROR HandleStopMotion() override
+    {
+        ESP_LOGI(TAG, "door stop from Matter");
+        control_door(DOOR_CMD_STOP);
+        on_change();
+        return CHIP_NO_ERROR;
+    }
+};
+
+static DoorDelegate s_door_delegate;
+
+/* ---------- outputs, identify, events ---------- */
+
+static int channel_for(uint16_t ep)
+{
+    for (int i = 0; i < RC_CHANNELS; i++) {
+        if (s_ch_ep[i] == ep) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static esp_err_t on_attribute(attribute::callback_type_t type, uint16_t ep, uint32_t cluster, uint32_t attr,
+                              esp_matter_attr_val_t *val, void *priv)
+{
+    if (type != attribute::PRE_UPDATE || cluster != OnOff::Id || attr != OnOff::Attributes::OnOff::Id) {
+        return ESP_OK;
+    }
+    int ch = channel_for(ep);
+    if (ch < 0) {
+        return ESP_OK;
+    }
+    rc_settings_t s;
+    settings_get(&s);
+    bool on = val->val.b;
+    esp_err_t e;
+    if (s.relays.ch[ch].role == RC_ROLE_MOMENTARY) {
+        e = on ? control_output_pulse(ch) : ESP_OK; /* turns itself off; the listener reports it */
+    } else {
+        e = control_output_set(ch, on);
+    }
+    ESP_LOGI(TAG, "CH%d %s from Matter: %s", ch + 1, on ? "on" : "off", e == ESP_OK ? "ok" : "refused");
+    if (e == ESP_OK) {
+        s_last_on[ch] = on;
+    }
+    return e;
+}
+
+static esp_err_t on_identify(identification::callback_type_t type, uint16_t ep, uint8_t effect_id,
+                             uint8_t effect_variant, void *priv)
+{
+    if (type == identification::START || type == identification::EFFECT) {
+        ESP_LOGI(TAG, "identify from Matter");
+        indicators_identify();
+    }
+    return ESP_OK;
+}
+
+static void on_event(const ChipDeviceEvent *event, intptr_t)
+{
+    switch (event->Type) {
+    case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:
+        ESP_LOGI(TAG, "paired with a Matter app");
+        on_change();
+        break;
+    case chip::DeviceLayer::DeviceEventType::kFailSafeTimerExpired:
+        ESP_LOGW(TAG, "Matter pairing didn't finish");
+        break;
+    case chip::DeviceLayer::DeviceEventType::kCommissioningWindowOpened:
+        ESP_LOGI(TAG, "Matter pairing window open");
+        break;
+    case chip::DeviceLayer::DeviceEventType::kCommissioningWindowClosed:
+        ESP_LOGI(TAG, "Matter pairing window closed");
+        break;
+    default:
+        break;
+    }
+}
+
+/* ---------- start ---------- */
+
+/* ConfigurationVersion: bumped when the endpoints differ from last start. */
+static uint32_t configuration_version(const rc_relays_t *r)
+{
+    char sig[64], old[64] = "";
+    settings_exposed_signature(r, sig, sizeof(sig));
+    uint32_t ver = 1;
+    nvs_handle_t h;
+    if (nvs_open("rc_mt", NVS_READWRITE, &h) != ESP_OK) {
+        return ver;
+    }
+    size_t len = sizeof(old);
+    nvs_get_u32(h, "cfgver", &ver);
+    bool had = nvs_get_str(h, "sig", old, &len) == ESP_OK;
+    if (had && strcmp(old, sig) != 0) {
+        ver++;
+        nvs_set_u32(h, "cfgver", ver);
+    }
+    if (!had || strcmp(old, sig) != 0) {
+        nvs_set_str(h, "sig", sig);
+        nvs_commit(h);
+    }
+    nvs_close(h);
+    return ver;
+}
+
+static void make_codes(void)
+{
+    const rc_identity_t *id = identity_get();
+    chip::SetupPayload p;
+    p.version = 0;
+    p.vendorID = CONFIG_DEVICE_VENDOR_ID;
+    p.productID = CONFIG_DEVICE_PRODUCT_ID;
+    p.commissioningFlow = chip::CommissioningFlow::kStandard;
+    p.rendezvousInformation.SetValue(chip::RendezvousInformationFlags(chip::RendezvousInformationFlag::kBLE,
+                                                                      chip::RendezvousInformationFlag::kOnNetwork));
+    p.discriminator.SetLongValue(id->matter_discriminator);
+    p.setUpPINCode = id->matter_passcode;
+    std::string qr, manual;
+    if (chip::QRCodeSetupPayloadGenerator(p).payloadBase38Representation(qr) == CHIP_NO_ERROR) {
+        strlcpy(s_qr, qr.c_str(), sizeof(s_qr));
+    }
+    if (chip::ManualSetupPayloadGenerator(p).payloadDecimalStringRepresentation(manual) == CHIP_NO_ERROR) {
+        strlcpy(s_manual, manual.c_str(), sizeof(s_manual));
+    }
+}
+
 esp_err_t matter_bridge_start(void)
 {
-    return ESP_ERR_NOT_SUPPORTED;
+    rc_settings_t *s = (rc_settings_t *)malloc(sizeof(*s));
+    if (!s) {
+        return ESP_ERR_NO_MEM;
+    }
+    settings_get(s);
+    s_allow_open = s->matter_allow_open;
+    for (int i = 0; i < RC_CHANNELS; i++) {
+        s_ch_ep[i] = kNoEndpoint;
+        s_last_on[i] = -1;
+    }
+
+    node::config_t ncfg;
+    strlcpy(ncfg.root_node.basic_information.node_label, s->name,
+            sizeof(ncfg.root_node.basic_information.node_label));
+    node_t *node = node::create(&ncfg, on_attribute, on_identify);
+    if (!node) {
+        free(s);
+        return ESP_FAIL;
+    }
+    esp_matter_attr_val_t ver = esp_matter_uint32(configuration_version(&s->relays));
+    attribute_t *ver_attr = attribute::get(0, BasicInformation::Id, BasicInformation::Attributes::ConfigurationVersion::Id);
+    if (ver_attr) {
+        attribute::set_val(ver_attr, &ver, false);
+    } else {
+        cluster::basic_information::attribute::create_configuration_version(
+            cluster::get(endpoint::get(node, 0), BasicInformation::Id), ver.val.u32);
+    }
+
+    control_status_t c;
+    control_get_status(&c);
+    if (settings_door_enabled(&s->relays)) {
+        uint16_t pos = (uint16_t)((100 - c.door_position) * 100);
+        endpoint::window_covering::config_t wc(17); /* end product: roller shutter */
+        wc.window_covering.type = 6;                /* Shutter */
+        wc.window_covering.config_status = 0x01 | 0x08; /* operational, lift position aware */
+        wc.window_covering.delegate = &s_door_delegate;
+        wc.window_covering.feature_flags = cluster::window_covering::feature::lift::get_id() |
+                                           cluster::window_covering::feature::position_aware_lift::get_id();
+        wc.window_covering.features.position_aware_lift.current_position_lift_percent_100ths = pos;
+        wc.window_covering.features.position_aware_lift.target_position_lift_percent_100ths = pos;
+        endpoint_t *ep = endpoint::window_covering::create(node, &wc, ENDPOINT_FLAG_NONE, nullptr);
+        if (ep) {
+            s_door_ep = endpoint::get_id(ep);
+        }
+    }
+    for (int i = 0; i < RC_CHANNELS; i++) {
+        rc_role_t r = s->relays.ch[i].role;
+        bool on = i < c.relay_count && c.relay_on[i];
+        endpoint_t *ep = nullptr;
+        if (r == RC_ROLE_LIGHT) {
+            endpoint::on_off_light::config_t lc;
+            lc.on_off.on_off = on;
+            ep = endpoint::on_off_light::create(node, &lc, ENDPOINT_FLAG_NONE, nullptr);
+        } else if (r == RC_ROLE_MOMENTARY || r == RC_ROLE_SWITCH) {
+            endpoint::on_off_plug_in_unit::config_t pc;
+            pc.on_off.on_off = on;
+            ep = endpoint::on_off_plug_in_unit::create(node, &pc, ENDPOINT_FLAG_NONE, nullptr);
+        }
+        if (ep) {
+            s_ch_ep[i] = endpoint::get_id(ep);
+        }
+    }
+    if (s->matter_type == RC_MATTER_CLOSURE) {
+        ESP_LOGW(TAG, "the Closure device type isn't built yet: the door is a Window Covering");
+    }
+    free(s);
+
+    esp_matter::set_custom_commissionable_data_provider(&s_commissionable);
+    make_codes();
+    esp_err_t err = esp_matter::start(on_event);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "Matter didn't start: %s", esp_err_to_name(err));
+        return err;
+    }
+    s_running = true;
+    control_add_listener(on_change);
+    on_change();
+    ESP_LOGI(TAG, "Matter running: manual code %s", s_manual);
+    return ESP_OK;
 }
+
+/* ---------- for the web page ---------- */
 
 void matter_bridge_info(matter_info_t *out)
 {
     memset(out, 0, sizeof(*out));
+    out->running = s_running;
+    if (!s_running) {
+        return;
+    }
+    strlcpy(out->manual_code, s_manual, sizeof(out->manual_code));
+    strlcpy(out->qr_payload, s_qr, sizeof(out->qr_payload));
+    lock::ScopedChipStackLock lock(portMAX_DELAY);
+    chip::Server &server = chip::Server::GetInstance();
+    out->window_open = server.GetCommissioningWindowManager().IsCommissioningWindowOpen();
+    for (const auto &fb : server.GetFabricTable()) {
+        if (out->fabric_count >= MATTER_BRIDGE_MAX_FABRICS) {
+            break;
+        }
+        matter_fabric_t *f = &out->fabrics[out->fabric_count++];
+        f->index = fb.GetFabricIndex();
+        f->vendor_id = (uint16_t)fb.GetVendorId();
+        chip::CharSpan label = fb.GetFabricLabel();
+        size_t n = label.size() < sizeof(f->label) - 1 ? label.size() : sizeof(f->label) - 1;
+        memcpy(f->label, label.data(), n);
+        f->label[n] = '\0';
+    }
+    out->commissioned = out->fabric_count > 0;
 }
 
 esp_err_t matter_bridge_open_window(void)
 {
-    return ESP_ERR_INVALID_STATE;
+    if (!s_running) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    lock::ScopedChipStackLock lock(portMAX_DELAY);
+    auto &mgr = chip::Server::GetInstance().GetCommissioningWindowManager();
+    if (mgr.IsCommissioningWindowOpen()) {
+        return ESP_OK;
+    }
+    /* On the network only: Bluetooth is released once the controller is paired. */
+    CHIP_ERROR e = mgr.OpenBasicCommissioningWindow(chip::System::Clock::Seconds32(15 * 60),
+                                                    chip::CommissioningWindowAdvertisement::kDnssdOnly);
+    return e == CHIP_NO_ERROR ? ESP_OK : ESP_FAIL;
 }
 
 esp_err_t matter_bridge_remove_fabric(int fabric_index)
 {
-    return ESP_ERR_NOT_FOUND;
+    if (!s_running || fabric_index < 1 || fabric_index > 254) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    lock::ScopedChipStackLock lock(portMAX_DELAY);
+    chip::FabricTable &ft = chip::Server::GetInstance().GetFabricTable();
+    if (!ft.FindFabricWithIndex((chip::FabricIndex)fabric_index)) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    return ft.Delete((chip::FabricIndex)fabric_index) == CHIP_NO_ERROR ? ESP_OK : ESP_FAIL;
 }
 
 void matter_bridge_set_allow_open(bool allow)
 {
+    s_allow_open = allow;
 }

@@ -15,6 +15,10 @@
 #include "relay_logic.h"
 #include "settings.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     bool relay_on[RELAY_MAX_CHANNELS];
     uint8_t relay_count;
@@ -57,3 +61,7 @@ relay_err_t control_relay_on(uint8_t ch);
 relay_err_t control_relay_off(uint8_t ch);
 relay_err_t control_relay_pulse(uint8_t ch, uint32_t ms);
 void control_all_off(void);
+
+#ifdef __cplusplus
+}
+#endif
