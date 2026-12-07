@@ -119,6 +119,13 @@ Defaults: Garage door uses Open = CH1 and Close = CH2, with a 500 ms pulse, a mi
 - 3c: **RAM and coexistence check with both stacks running.** If they don't fit, stop and decide the fallback with you.
 - 3d: other relay roles, Identify, and unique setup codes for both stacks.
 
+**Release and OTA pipeline: mirror `~/GitHub/SigenStorPanel`**
+- Use its `build.yml`, `tools/package_release.sh` and `docs/RELEASING.md`, adapted from PlatformIO to ESP-IDF.
+- Every push builds.
+- A push to main publishes `manifest.json`, the firmware and a web installer to GitHub Pages. Devices read the manifest without a token.
+- A `v*` tag must match the firmware version and cuts a GitHub Release.
+- The ELF is kept so crashes can be decoded.
+
 **Phase 4, OTA**
 - Web upload of signed images, rollback self-test, signing key setup.
 - After the repo goes public: "Check for update" against GitHub Releases, with **confirm before apply** on each device.
