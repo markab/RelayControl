@@ -1,0 +1,61 @@
+/*
+ * net: Wi-Fi station, the setup network, scanning, the controller's .local name and
+ * network time.
+ *
+ * Matter shares the Wi-Fi: it reads and writes the station credentials esp_wifi keeps,
+ * and reconnects too. net_init must run before esp_matter::start, so the network
+ * interfaces exist when Matter looks for them.
+ */
+#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "esp_err.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    char ssid[33];
+    bool connected;
+    char ip[16];
+    int rssi;
+    bool ap_active;
+    char ap_ssid[33];
+} net_status_t;
+
+typedef struct {
+    char ssid[33];
+    int rssi;
+    bool secure;
+} net_ap_t;
+
+/* Interfaces, Wi-Fi driver and events. Starts the setup network if no Wi-Fi is set. */
+esp_err_t net_init(const char *hostname);
+
+/* mDNS name and web service, and network time. After esp_matter::start. */
+void net_start_services(const char *hostname, const char *instance_name);
+
+bool net_provisioned(void);
+/* The setup network, for minutes (0: until Wi-Fi is set and connected, then 15 more). */
+esp_err_t net_setup_ap_start(uint32_t minutes);
+void net_setup_ap_stop(void);
+
+void net_get_status(net_status_t *out);
+/* Blocking scan (a few seconds). Strongest first, one entry per name. Returns the count. */
+int net_scan(net_ap_t *out, int max);
+/* Saves and connects. password NULL keeps the saved one if ssid is unchanged. */
+esp_err_t net_set_wifi(const char *ssid, const char *password);
+esp_err_t net_set_hostname(const char *hostname, const char *instance_name);
+/* Forgets the Wi-Fi network (factory reset). */
+void net_forget_wifi(void);
+
+/* Station has an address, or the setup network is up: the self-test's "network ready". */
+bool net_ready(void);
+/* The clock has been set from the network (needed to check HTTPS certificates). */
+bool net_time_valid(void);
+
+#ifdef __cplusplus
+}
+#endif

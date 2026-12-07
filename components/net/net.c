@@ -1,0 +1,329 @@
+#include "net.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <sys/time.h>
+#include <time.h>
+
+#include "esp_event.h"
+#include "esp_log.h"
+#include "esp_mac.h"
+#include "esp_netif.h"
+#include "esp_netif_sntp.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "identity.h"
+#include "mdns.h"
+
+static const char *TAG = "net";
+
+#define AP_GRACE_MINUTES 15
+#define RECONNECT_DELAY_US (10 * 1000 * 1000)
+
+static esp_netif_t *s_sta, *s_ap;
+static SemaphoreHandle_t s_lock;
+static bool s_connected;
+static esp_ip4_addr_t s_ip;
+static bool s_ap_active;
+static bool s_ap_until_connected;
+static char s_ap_ssid[33];
+static esp_timer_handle_t s_ap_timer, s_reconnect_timer;
+static bool s_services_started;
+static char s_host[33], s_instance[65];
+static bool s_delegate_added;
+
+/* ---------- setup network ---------- */
+
+static void ap_timer_cb(void *arg)
+{
+    ESP_LOGI(TAG, "setup network closing (time limit)");
+    net_setup_ap_stop();
+}
+
+esp_err_t net_setup_ap_start(uint32_t minutes)
+{
+    const rc_identity_t *id = identity_get();
+    wifi_config_t ap = {0};
+    strlcpy((char *)ap.ap.ssid, s_ap_ssid, sizeof(ap.ap.ssid));
+    ap.ap.ssid_len = strlen(s_ap_ssid);
+    strlcpy((char *)ap.ap.password, id->ap_password, sizeof(ap.ap.password));
+    ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    ap.ap.max_connection = 2;
+    ap.ap.pmf_cfg.capable = true;
+
+    wifi_mode_t mode = WIFI_MODE_NULL;
+    esp_wifi_get_mode(&mode);
+    if (mode != WIFI_MODE_APSTA) {
+        esp_wifi_set_mode(WIFI_MODE_APSTA);
+    }
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_AP, &ap);
+    if (err) {
+        ESP_LOGE(TAG, "setup network: %s", esp_err_to_name(err));
+        return err;
+    }
+    s_ap_active = true;
+    esp_timer_stop(s_ap_timer);
+    s_ap_until_connected = minutes == 0;
+    if (minutes) {
+        esp_timer_start_once(s_ap_timer, (uint64_t)minutes * 60 * 1000000);
+    }
+    ESP_LOGW(TAG, "setup network \"%s\" is on, password %s; open http://192.168.4.1", s_ap_ssid, id->ap_password);
+    return ESP_OK;
+}
+
+void net_setup_ap_stop(void)
+{
+    if (!s_ap_active) {
+        return;
+    }
+    esp_timer_stop(s_ap_timer);
+    s_ap_active = false;
+    s_ap_until_connected = false;
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    ESP_LOGI(TAG, "setup network off");
+}
+
+/* ---------- mDNS ---------- */
+
+static void mdns_update_locked(void)
+{
+    if (!s_services_started) {
+        return;
+    }
+    mdns_ip_addr_t addr = {0};
+    addr.addr.type = ESP_IPADDR_TYPE_V4;
+    addr.addr.u_addr.ip4.addr = s_connected ? s_ip.addr : 0;
+    if (!s_connected) {
+        return; /* keep the last address; it comes back with the network */
+    }
+    if (!s_delegate_added) {
+        if (mdns_delegate_hostname_add(s_host, &addr) == ESP_OK) {
+            s_delegate_added = true;
+            mdns_service_add_for_host(s_instance, "_http", "_tcp", s_host, 80, NULL, 0);
+        }
+    } else {
+        mdns_delegate_hostname_set_address(s_host, &addr);
+    }
+}
+
+/* ---------- events ---------- */
+
+static void reconnect_cb(void *arg)
+{
+    if (!s_connected && net_provisioned()) {
+        esp_wifi_connect();
+    }
+}
+
+static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        if (net_provisioned()) {
+            esp_wifi_connect();
+        }
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        bool was = s_connected;
+        s_connected = false;
+        xSemaphoreGive(s_lock);
+        if (was) {
+            ESP_LOGW(TAG, "Wi-Fi disconnected");
+        }
+        /* Matter reconnects too; this is the backstop for when it isn't. */
+        esp_timer_stop(s_reconnect_timer);
+        esp_timer_start_once(s_reconnect_timer, RECONNECT_DELAY_US);
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t *ev = data;
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        s_connected = true;
+        s_ip = ev->ip_info.ip;
+        mdns_update_locked();
+        xSemaphoreGive(s_lock);
+        ESP_LOGI(TAG, "Wi-Fi connected: " IPSTR " (http://%s.local)", IP2STR(&ev->ip_info.ip), s_host);
+        if (s_ap_active && s_ap_until_connected) {
+            /* Set up from the setup network: leave it a while, so the page can follow. */
+            s_ap_until_connected = false;
+            esp_timer_start_once(s_ap_timer, (uint64_t)AP_GRACE_MINUTES * 60 * 1000000);
+        }
+    }
+}
+
+/* ---------- public ---------- */
+
+bool net_provisioned(void)
+{
+    wifi_config_t c = {0};
+    return esp_wifi_get_config(WIFI_IF_STA, &c) == ESP_OK && c.sta.ssid[0] != '\0';
+}
+
+esp_err_t net_init(const char *hostname)
+{
+    s_lock = xSemaphoreCreateMutex();
+    strlcpy(s_host, hostname, sizeof(s_host));
+    snprintf(s_ap_ssid, sizeof(s_ap_ssid), "RelayControl-%s", identity_get()->suffix);
+
+    ESP_ERROR_CHECK(esp_netif_init());
+    esp_err_t err = esp_event_loop_create_default();
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        return err;
+    }
+    s_sta = esp_netif_create_default_wifi_sta();
+    s_ap = esp_netif_create_default_wifi_ap();
+    esp_netif_set_hostname(s_sta, hostname);
+
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_FLASH));
+    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL);
+
+    const esp_timer_create_args_t ta = {.callback = ap_timer_cb, .name = "setup_ap"};
+    esp_timer_create(&ta, &s_ap_timer);
+    const esp_timer_create_args_t tr = {.callback = reconnect_cb, .name = "wifi_retry"};
+    esp_timer_create(&tr, &s_reconnect_timer);
+
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    if (!net_provisioned()) {
+        ESP_LOGW(TAG, "no Wi-Fi network set");
+        net_setup_ap_start(0);
+    }
+    ESP_ERROR_CHECK(esp_wifi_start());
+    return ESP_OK;
+}
+
+void net_start_services(const char *hostname, const char *instance_name)
+{
+    /* Matter usually initialises mDNS first; the shim makes this safe either way. */
+    if (mdns_init() == ESP_OK) {
+        char cur[64] = "";
+        if (mdns_hostname_get(cur) != ESP_OK || cur[0] == '\0') {
+            /* What Matter would use (MAC in hex), until it sets its own. */
+            uint8_t mac[6];
+            esp_read_mac(mac, ESP_MAC_WIFI_STA);
+            snprintf(cur, sizeof(cur), "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+            mdns_hostname_set(cur);
+        }
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        strlcpy(s_host, hostname, sizeof(s_host));
+        strlcpy(s_instance, instance_name, sizeof(s_instance));
+        s_services_started = true;
+        mdns_update_locked();
+        xSemaphoreGive(s_lock);
+    } else {
+        ESP_LOGE(TAG, "mDNS didn't start: no .local name");
+    }
+
+    esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+    esp_netif_sntp_init(&sntp);
+}
+
+esp_err_t net_set_hostname(const char *hostname, const char *instance_name)
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (s_delegate_added) {
+        mdns_service_remove_for_host(s_instance, "_http", "_tcp", s_host);
+        mdns_delegate_hostname_remove(s_host);
+        s_delegate_added = false;
+    }
+    strlcpy(s_host, hostname, sizeof(s_host));
+    strlcpy(s_instance, instance_name, sizeof(s_instance));
+    esp_netif_set_hostname(s_sta, hostname); /* DHCP name: from the next lease */
+    mdns_update_locked();
+    xSemaphoreGive(s_lock);
+    return ESP_OK;
+}
+
+void net_get_status(net_status_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    wifi_config_t c = {0};
+    if (esp_wifi_get_config(WIFI_IF_STA, &c) == ESP_OK) {
+        strlcpy(out->ssid, (const char *)c.sta.ssid, sizeof(out->ssid));
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    out->connected = s_connected;
+    if (s_connected) {
+        snprintf(out->ip, sizeof(out->ip), IPSTR, IP2STR(&s_ip));
+    }
+    out->ap_active = s_ap_active;
+    xSemaphoreGive(s_lock);
+    strlcpy(out->ap_ssid, s_ap_ssid, sizeof(out->ap_ssid));
+    wifi_ap_record_t ap;
+    if (out->connected && esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+        out->rssi = ap.rssi;
+    }
+}
+
+int net_scan(net_ap_t *out, int max)
+{
+    wifi_scan_config_t sc = {.show_hidden = false};
+    if (esp_wifi_scan_start(&sc, true) != ESP_OK) {
+        return 0;
+    }
+    uint16_t n = 24;
+    wifi_ap_record_t *recs = calloc(n, sizeof(*recs));
+    if (!recs) {
+        esp_wifi_clear_ap_list();
+        return 0;
+    }
+    esp_wifi_scan_get_ap_records(&n, recs);
+    int count = 0;
+    /* The driver lists strongest first, so the first of each name is its strongest. */
+    for (int i = 0; i < n && count < max; i++) {
+        const char *ssid = (const char *)recs[i].ssid;
+        if (ssid[0] == '\0') {
+            continue;
+        }
+        bool dup = false;
+        for (int j = 0; j < count && !dup; j++) {
+            dup = strcmp(out[j].ssid, ssid) == 0;
+        }
+        if (dup) {
+            continue;
+        }
+        strlcpy(out[count].ssid, ssid, sizeof(out[count].ssid));
+        out[count].rssi = recs[i].rssi;
+        out[count].secure = recs[i].authmode != WIFI_AUTH_OPEN;
+        count++;
+    }
+    free(recs);
+    return count;
+}
+
+esp_err_t net_set_wifi(const char *ssid, const char *password)
+{
+    wifi_config_t cur = {0}, c = {0};
+    esp_wifi_get_config(WIFI_IF_STA, &cur);
+    strlcpy((char *)c.sta.ssid, ssid, sizeof(c.sta.ssid));
+    if (password) {
+        strlcpy((char *)c.sta.password, password, sizeof(c.sta.password));
+    } else if (strcmp((const char *)cur.sta.ssid, ssid) == 0) {
+        memcpy(c.sta.password, cur.sta.password, sizeof(c.sta.password));
+    }
+    c.sta.threshold.authmode = c.sta.password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
+    c.sta.pmf_cfg.capable = true;
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &c);
+    if (err) {
+        return err;
+    }
+    ESP_LOGI(TAG, "Wi-Fi set to \"%s\"; reconnecting", ssid);
+    esp_wifi_disconnect();
+    return esp_wifi_connect();
+}
+
+void net_forget_wifi(void)
+{
+    esp_wifi_restore();
+}
+
+bool net_ready(void)
+{
+    return s_connected || s_ap_active;
+}
+
+bool net_time_valid(void)
+{
+    return time(NULL) > 1767225600; /* 2026-01-01 */
+}

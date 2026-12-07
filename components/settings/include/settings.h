@@ -1,0 +1,115 @@
+/*
+ * settings: the controller's saved configuration, in NVS as one JSON document (key
+ * "cfg", namespace "rc"). The same fields as the simulator's settings.json and the
+ * shapes docs/API.md uses, so the web API converts directly.
+ *
+ * Wi-Fi credentials are not here: esp_wifi keeps them, where Matter also reads them.
+ * Per-device codes are not here either: identity.h, in the fctry partition, which a
+ * factory reset keeps.
+ */
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "cJSON.h"
+#include "door_logic.h"
+#include "esp_err.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define RC_CHANNELS 6
+#define RC_NAME_MAX 32
+#define RC_HOSTNAME_MAX 32
+#define RC_NO_GPIO (-1)
+
+typedef enum {
+    RC_ROLE_UNUSED = 0,
+    RC_ROLE_DOOR_OPEN,
+    RC_ROLE_DOOR_CLOSE,
+    RC_ROLE_MOMENTARY,
+    RC_ROLE_SWITCH,
+    RC_ROLE_LIGHT,
+} rc_role_t;
+
+typedef enum {
+    RC_MATTER_WINDOW = 0, /* Window Covering: what Alexa supports today */
+    RC_MATTER_CLOSURE,    /* Matter 1.5 Closure, tagged garage door */
+} rc_matter_type_t;
+
+typedef struct {
+    rc_role_t role;
+    char name[RC_NAME_MAX + 1];
+    uint32_t pulse_ms; /* momentary only */
+} rc_channel_t;
+
+typedef struct {
+    uint32_t pulse_ms;
+    uint32_t travel_s;
+    door_stop_mode_t stop_mode;
+    int closed_sensor_gpio; /* RC_NO_GPIO if not fitted */
+    int open_sensor_gpio;
+} rc_door_cfg_t;
+
+typedef struct {
+    rc_channel_t ch[RC_CHANNELS];
+    rc_door_cfg_t door;
+} rc_relays_t;
+
+typedef struct {
+    bool set;
+    uint8_t salt[16];
+    uint32_t iterations;
+    uint8_t hash[32];
+} rc_admin_t;
+
+typedef struct {
+    rc_admin_t admin;
+    rc_relays_t relays;
+    char name[RC_NAME_MAX + 1];
+    char hostname[RC_HOSTNAME_MAX + 1];
+    bool matter_allow_open;
+    rc_matter_type_t matter_type;
+} rc_settings_t;
+
+/* GPIOs offered for reed switches. Placeholder until bring-up confirms which header
+ * pins are free on this board (README, bring-up checklist). */
+extern const int RC_SENSOR_GPIO_OPTIONS[];
+extern const size_t RC_SENSOR_GPIO_OPTION_COUNT;
+
+/* Loads the saved settings, or defaults built from identity.h. Call after nvs_flash_init
+ * and identity_init. */
+esp_err_t settings_init(void);
+
+/* A copy of the current settings. */
+void settings_get(rc_settings_t *out);
+
+/* Replaces and saves the settings. */
+esp_err_t settings_set(const rc_settings_t *in);
+
+/* Back to defaults (factory reset); the per-device identity is kept. */
+esp_err_t settings_reset(void);
+
+/* Door state to assume at boot, and saving it when the door comes to rest. */
+door_state_t settings_load_door_state(void);
+void settings_save_door_state(door_state_t s);
+
+/* Helpers shared by the web API and the HomeKit/Matter bridges. */
+const char *settings_role_str(rc_role_t r);
+bool settings_door_enabled(const rc_relays_t *r);
+int settings_door_channel(const rc_relays_t *r, rc_role_t which); /* 0-based, or -1 */
+/* A string naming the devices Apple Home and Alexa see; if it changes they may need re-pairing. */
+void settings_exposed_signature(const rc_relays_t *r, char *out, size_t len);
+
+/* docs/API.md "Relay roles": JSON in and out, with its validation. On failure, err gets
+ * a message for the person and false is returned. */
+cJSON *settings_relays_to_json(const rc_relays_t *r);
+bool settings_relays_from_json(const cJSON *j, rc_relays_t *out, char *err, size_t err_len);
+
+bool settings_valid_hostname(const char *h);
+
+#ifdef __cplusplus
+}
+#endif

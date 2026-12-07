@@ -10,10 +10,13 @@
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "homekit_bridge.h"
+#include "identity.h"
 #include "indicators.h"
 #include "matter_bridge.h"
+#include "net.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
+#include "settings.h"
 
 static const char *TAG = "main";
 
@@ -50,6 +53,12 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(err);
 
+    ESP_ERROR_CHECK(identity_init());
+    ESP_ERROR_CHECK(settings_init());
+    rc_settings_t cfg;
+    settings_get(&cfg);
+    control_apply(&cfg.relays, settings_load_door_state());
+
     if (indicators_init() == ESP_OK) {
         indicators_led(0, 8, 0);
         indicators_beep(2700, 80);
@@ -59,8 +68,10 @@ void app_main(void)
      * From phase 4 this moves behind a self-test (Wi-Fi + web server up). */
     esp_ota_mark_app_valid_cancel_rollback();
 
+    ESP_ERROR_CHECK(net_init(cfg.hostname));
     matter_bridge_probe();
     homekit_bridge_probe();
+    net_start_services(cfg.hostname, cfg.name);
     ESP_LOGI(TAG, "RelayControl ready. Type 'help' on the console.");
     start_console();
 }

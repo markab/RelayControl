@@ -73,9 +73,13 @@ static void print_status(void)
 {
     control_status_t st;
     control_get_status(&st);
-    printf("door: %s (target %s)%s  OPEN=CH%u CLOSE=CH%u\n", door_state_str(st.door_state),
-           door_state_str(st.door_target), st.door_obstruction ? " OBSTRUCTION" : "",
-           st.door_open_ch + 1, st.door_close_ch + 1);
+    if (!st.door_enabled) {
+        printf("door: not set up (no open and close relays)\n");
+    } else {
+        printf("door: %s (target %s, ~%u%% open)%s  OPEN=CH%d CLOSE=CH%d%s\n", door_state_str(st.door_state),
+               door_state_str(st.door_target), st.door_position, st.door_obstruction ? " OBSTRUCTION" : "",
+               st.door_open_ch + 1, st.door_close_ch + 1, st.door_sensors ? " (sensors)" : "");
+    }
     printf("relays:");
     for (uint8_t i = 0; i < st.relay_count; i++) {
         printf(" CH%u=%s", i + 1, st.relay_on[i] ? "ON" : "off");

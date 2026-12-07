@@ -173,6 +173,6 @@ direct_dependencies:
 - espressif/mdns
 - espressif/qrcode
 - idf
-manifest_hash: 67975b956e052d761d4543ab715e4753cafe6a3247489e15998e304f8f958ad8
+manifest_hash: aa0eebc6c746f29e8af98e4c370d405b7471e205b096f84da903f6e884c0f434
 target: esp32s3
 version: 3.0.0
