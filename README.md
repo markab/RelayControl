@@ -92,7 +92,7 @@ How the full firmware sets up (not yet tried on a board).
 3. The controller joins your Wi‑Fi and is then at `http://relaycontrol-xxxx.local` (or its IP address from your router).
 4. Add it to Apple Home and Alexa as above.
 
-Adding it to Alexa or Google first also works: Matter pairing over Bluetooth gives the controller your Wi‑Fi details, and you can open its web page afterwards.
+Adding it to Alexa or Google first also works: Matter pairing over Bluetooth gives the controller your Wi‑Fi details. The admin password can still only be set from the setup network, so hold **BOOT** for 5 seconds, join `RelayControl-XXXX` and open `http://192.168.4.1` to set it.
 
 Holding the board's **BOOT** button for 5 seconds starts the setup network again, for 15 minutes.
 
@@ -130,7 +130,7 @@ Until the first release is published, **Check for update** says there isn't one 
 
 ## Security
 
-- **No default password.** The first visit to the web page must set one. It's stored as a salted PBKDF2 hash.
+- **No default password.** The first visit to the web page must set one, and only from the controller's own setup network, so nobody else on your home network can claim it first. It's stored as a salted PBKDF2 hash.
 - **Sessions** use a cookie that scripts can't read and other sites can't send. Every change also needs a per-session token, so another web page can't act on your behalf.
 - **Wrong passwords** lock login out after 5 attempts, for 30 seconds at first, doubling up to 15 minutes.
 - **Firmware** must be signed with the project's key ([docs/RELEASING.md](docs/RELEASING.md)).

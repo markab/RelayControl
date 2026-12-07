@@ -28,12 +28,12 @@ The configuration page (`web/`) talks to the controller only through this API. T
 | Session | 128-bit random token in cookie `rc_session`, `HttpOnly; SameSite=Strict; Path=/` (plus `Secure` over HTTPS). Expires after 30 min idle. At most 4 sessions; the oldest is dropped. |
 | CSRF | Every `POST` except `/api/setup` and `/api/login` needs header `X-CSRF-Token` equal to the session's token. JSON bodies must be sent as `Content-Type: application/json`. |
 | Login throttling | After 5 failed logins, logins are refused for 30 s. Each further failure doubles the wait, up to 15 min. A success resets the count. |
-| First run | With no admin password set, only `/api/session` and `/api/setup` work. On the board this is the setup access point, where the password and Wi‑Fi are set together. |
+| First run | With no admin password set, only `/api/session` and `/api/setup` work. On the board `/api/setup` is accepted only from a client of the setup access point, where the password and Wi‑Fi are set together (403 from anywhere else). The simulator accepts it from anywhere. |
 
 | Method and path | Body | Returns |
 |---|---|---|
 | `GET /api/session` | | `{"state": "setup" \| "login" \| "ok", "name", "csrf"?}`. `csrf` is present only when `state` is `ok`. |
-| `POST /api/setup` | `{"password"}` | Sets the first admin password and logs in: `{"csrf"}` and the cookie. 409 once a password exists. |
+| `POST /api/setup` | `{"password"}` | Sets the first admin password and logs in: `{"csrf"}` and the cookie. 409 once a password exists; 403 on the board if the request didn't come over the setup network. |
 | `POST /api/login` | `{"password"}` | `{"csrf"}` and the cookie, or 401/429. |
 | `POST /api/logout` | | `{}` |
 | `POST /api/password` | `{"current", "new"}` | `{}`. Logs out every other session. |
@@ -115,7 +115,7 @@ Everything below requires a session.
 | Method and path | Body | Returns |
 |---|---|---|
 | `GET /api/wifi` | | `{"ssid", "connected", "ip", "rssi", "hostname", "name"}`. The password is never returned. |
-| `GET /api/wifi/scan` | | `{"networks": [{"ssid", "rssi", "secure"}]}`, strongest first |
+| `GET /api/wifi/scan` | | `{"networks": [{"ssid", "rssi", "secure"}]}`, strongest first. 409 if the radio couldn't scan just then. |
 | `POST /api/wifi` | `{"ssid", "password"?}` | Saves and reconnects: `{"reconnecting": true}`. If `password` is omitted and the SSID is unchanged, the stored one is kept. |
 | `POST /api/device` | `{"name"?, "hostname"?}` | Name 1–32 characters. Hostname is 1–32 of `a-z 0-9 -`, not starting or ending with `-`. |
 

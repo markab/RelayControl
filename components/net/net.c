@@ -1,6 +1,7 @@
 #include "net.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
@@ -14,6 +15,7 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 #include "identity.h"
 #include "mdns.h"
 
@@ -240,7 +242,9 @@ void net_get_status(net_status_t *out)
     memset(out, 0, sizeof(*out));
     wifi_config_t c = {0};
     if (esp_wifi_get_config(WIFI_IF_STA, &c) == ESP_OK) {
-        strlcpy(out->ssid, (const char *)c.sta.ssid, sizeof(out->ssid));
+        size_t n = strnlen((const char *)c.sta.ssid, sizeof(c.sta.ssid)); /* not terminated at 32 */
+        memcpy(out->ssid, c.sta.ssid, n);
+        out->ssid[n] = '\0';
     }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     out->connected = s_connected;
@@ -258,9 +262,33 @@ void net_get_status(net_status_t *out)
 
 int net_scan(net_ap_t *out, int max)
 {
+    /* The driver refuses to scan while the station is trying to connect, which it
+     * keeps doing for a saved network that isn't reachable: pause that meanwhile. */
+    bool paused = false;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool connected = s_connected;
+    xSemaphoreGive(s_lock);
+    if (!connected) {
+        esp_timer_stop(s_reconnect_timer);
+        esp_wifi_disconnect();
+        paused = true;
+    }
     wifi_scan_config_t sc = {.show_hidden = false};
-    if (esp_wifi_scan_start(&sc, true) != ESP_OK) {
-        return 0;
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        err = esp_wifi_scan_start(&sc, true);
+        if (err != ESP_ERR_WIFI_STATE) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    if (paused && net_provisioned()) {
+        esp_timer_stop(s_reconnect_timer);
+        esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "scan failed: %s", esp_err_to_name(err));
+        return -1;
     }
     uint16_t n = 24;
     wifi_ap_record_t *recs = calloc(n, sizeof(*recs));
@@ -296,10 +324,17 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
 {
     wifi_config_t cur = {0}, c = {0};
     esp_wifi_get_config(WIFI_IF_STA, &cur);
-    strlcpy((char *)c.sta.ssid, ssid, sizeof(c.sta.ssid));
+    /* An SSID is up to 32 bytes, with no terminator when it uses all 32. */
+    size_t n = strnlen(ssid, sizeof(c.sta.ssid) + 1);
+    if (n == 0 || n > sizeof(c.sta.ssid)) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    memcpy(c.sta.ssid, ssid, n);
+    size_t cur_n = strnlen((const char *)cur.sta.ssid, sizeof(cur.sta.ssid));
+    bool same = cur_n == n && memcmp(cur.sta.ssid, ssid, n) == 0;
     if (password) {
         strlcpy((char *)c.sta.password, password, sizeof(c.sta.password));
-    } else if (strcmp((const char *)cur.sta.ssid, ssid) == 0) {
+    } else if (same) {
         memcpy(c.sta.password, cur.sta.password, sizeof(c.sta.password));
     }
     c.sta.threshold.authmode = c.sta.password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
@@ -321,6 +356,15 @@ void net_forget_wifi(void)
 bool net_ready(void)
 {
     return s_connected || s_ap_active;
+}
+
+bool net_is_setup_client(uint32_t addr)
+{
+    esp_netif_ip_info_t ip;
+    if (!s_ap_active || esp_netif_get_ip_info(s_ap, &ip) != ESP_OK) {
+        return false;
+    }
+    return (addr & ip.netmask.addr) == (ip.ip.addr & ip.netmask.addr);
 }
 
 bool net_time_valid(void)

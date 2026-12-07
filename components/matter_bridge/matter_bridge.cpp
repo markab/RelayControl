@@ -54,6 +54,9 @@ static uint16_t s_ch_ep[RC_CHANNELS];
 static int8_t s_last_on[RC_CHANNELS];
 static std::atomic<bool> s_allow_open{true};
 static std::atomic<bool> s_sync_pending{false};
+/* False until the first sync after start-up: writes before that are Matter restoring
+ * values (StartUpOnOff, saved attributes), never a command, and must not move a relay. */
+static bool s_ready;
 static char s_manual[24], s_qr[40];
 
 /* ---------- commissioning data from identity.h ---------- */
@@ -141,6 +144,7 @@ static void sync_work(intptr_t)
             attribute::report(s_ch_ep[i], OnOff::Id, OnOff::Attributes::OnOff::Id, &v);
         }
     }
+    s_ready = true;
 }
 
 static void on_change(void)
@@ -209,6 +213,11 @@ static esp_err_t on_attribute(attribute::callback_type_t type, uint16_t ep, uint
     }
     int ch = channel_for(ep);
     if (ch < 0) {
+        return ESP_OK;
+    }
+    if (!s_ready) {
+        /* Relays stay off at power-up; the first sync reports their real state. */
+        ESP_LOGI(TAG, "CH%d: start-up On/Off value ignored", ch + 1);
         return ESP_OK;
     }
     rc_settings_t s;

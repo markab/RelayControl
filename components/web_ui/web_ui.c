@@ -12,6 +12,8 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "lwip/sockets.h"
+#include "net.h"
+#include "identity.h"
 #include "web_internal.h"
 
 static const char *TAG = "web";
@@ -101,6 +103,30 @@ void web_peer(httpd_req_t *req, char *out, size_t len)
         }
     }
 #endif
+}
+
+/* The client's IPv4 address (network byte order), also when it reaches an IPv6 socket. */
+static bool peer_ipv4(httpd_req_t *req, uint32_t *out)
+{
+    struct sockaddr_storage a;
+    socklen_t al = sizeof(a);
+    if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &al) != 0) {
+        return false;
+    }
+    if (a.ss_family == AF_INET) {
+        *out = ((struct sockaddr_in *)&a)->sin_addr.s_addr;
+        return true;
+    }
+#if CONFIG_LWIP_IPV6
+    if (a.ss_family == AF_INET6) {
+        struct sockaddr_in6 *a6 = (struct sockaddr_in6 *)&a;
+        if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
+            *out = a6->sin6_addr.un.u32_addr[3];
+            return true;
+        }
+    }
+#endif
+    return false;
 }
 
 static const char *status_line(int st)
@@ -236,8 +262,14 @@ static cJSON *api_setup(web_req_t *r)
     settings_get(s);
     const char *pw = cJSON_GetStringValue(cJSON_GetObjectItem(r->body, "password"));
     cJSON *res = NULL;
+    uint32_t peer = 0;
     if (s->admin.set) {
         web_fail(r, 409, "Already set up");
+    } else if (!peer_ipv4(r->req, &peer) || !net_is_setup_client(peer)) {
+        /* Otherwise anyone on the home network could claim a controller that joined it
+         * without a password (paired with Alexa first, say). */
+        web_fail(r, 403, "Set the first password from the controller's setup network: hold BOOT for 5 seconds, "
+                         "join RelayControl-%s and open http://192.168.4.1", identity_get()->suffix);
     } else if (!web_password_valid(pw)) {
         web_fail(r, 400, "Use 8 to 64 characters");
     } else if (!web_hash_password(pw, &s->admin) || settings_set(s) != ESP_OK) {

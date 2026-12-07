@@ -44,6 +44,7 @@ void net_setup_ap_stop(void);
 
 void net_get_status(net_status_t *out);
 /* Blocking scan (a few seconds). Strongest first, one entry per name. Returns the count. */
+/* Networks found, strongest first; -1 if the radio couldn't scan (try again). */
 int net_scan(net_ap_t *out, int max);
 /* Saves and connects. password NULL keeps the saved one if ssid is unchanged. */
 esp_err_t net_set_wifi(const char *ssid, const char *password);
@@ -53,6 +54,8 @@ void net_forget_wifi(void);
 
 /* Station has an address, or the setup network is up: the self-test's "network ready". */
 bool net_ready(void);
+/* True if addr (IPv4, network byte order) is a client on the setup network while it's on. */
+bool net_is_setup_client(uint32_t addr);
 /* The clock has been set from the network (needed to check HTTPS certificates). */
 bool net_time_valid(void);
 

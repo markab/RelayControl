@@ -225,6 +225,10 @@ cJSON *api_wifi_scan(web_req_t *r)
         return web_fail(r, 500, "Out of memory");
     }
     int n = net_scan(aps, 20);
+    if (n < 0) {
+        free(aps);
+        return web_fail(r, 409, "The Wi\u2011Fi radio is busy. Try again in a moment.");
+    }
     cJSON *o = cJSON_CreateObject();
     cJSON *list = cJSON_AddArrayToObject(o, "networks");
     for (int i = 0; i < n; i++) {
