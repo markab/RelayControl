@@ -52,6 +52,9 @@ jobs:
       packaged: ${{ steps.package.outputs.packaged }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # third_party/esp-homekit-sdk
+          submodules: true
 
       - name: Build
         shell: bash

@@ -9,7 +9,9 @@
 #include "esp_console.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "homekit_bridge.h"
 #include "indicators.h"
+#include "matter_bridge.h"
 #include "nvs_flash.h"
 #include "sdkconfig.h"
 
@@ -57,6 +59,8 @@ void app_main(void)
      * From phase 4 this moves behind a self-test (Wi-Fi + web server up). */
     esp_ota_mark_app_valid_cancel_rollback();
 
+    matter_bridge_probe();
+    homekit_bridge_probe();
     ESP_LOGI(TAG, "RelayControl ready. Type 'help' on the console.");
     start_console();
 }
