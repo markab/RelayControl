@@ -222,6 +222,11 @@ cJSON *api_wifi_get(web_req_t *r)
     } else {
         cJSON_AddNullToObject(o, "rssi");
     }
+    if (n.error[0]) {
+        cJSON_AddStringToObject(o, "error", n.error);
+    } else {
+        cJSON_AddNullToObject(o, "error");
+    }
     cJSON_AddStringToObject(o, "hostname", s.hostname);
     cJSON_AddStringToObject(o, "name", s.name);
     return o;
@@ -345,6 +350,8 @@ cJSON *api_pairing(web_req_t *r)
     settings_get(&s);
     cJSON *o = cJSON_CreateObject();
 
+    /* Showing the Apple Home tab reopens HomeKit pairing if its 10 minutes ran out. */
+    homekit_bridge_open_pairing();
     homekit_info_t hk;
     homekit_bridge_info(&hk);
     if (hk.running) {

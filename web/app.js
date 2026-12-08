@@ -442,7 +442,7 @@ async function loadWifi() {
     const w = await api("wifi");
     facts($("#wifi-facts"), [
         ["Network", w.ssid || "—"],
-        ["Status", w.connected ? "Connected" : "Not connected"],
+        ["Status", w.connected ? "Connected" : w.error ? `Not connected: ${w.error}` : "Not connected"],
         ["IP address", w.ip],
         ["Signal", signal(w.rssi)],
     ]);

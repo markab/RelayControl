@@ -33,6 +33,7 @@ static const char *TAG = "homekit";
 enum { HK_OPEN = 0, HK_CLOSED = 1, HK_OPENING = 2, HK_CLOSING = 3, HK_STOPPED = 4 };
 
 static bool s_running;
+static volatile bool s_pairing_closed; /* the 10-minute pairing window ran out */
 static char s_setup_uri[32];
 static hap_char_t *s_door_current, *s_door_target, *s_door_obstruction;
 static hap_char_t *s_on[RC_CHANNELS];
@@ -151,6 +152,15 @@ static int identify(hap_acc_t *ha)
 }
 
 /* Bump the configuration number when the services or their names differ from last start. */
+static void hap_event(hap_event_t event, void *data)
+{
+    (void)data;
+    if (event == HAP_EVENT_PAIRING_MODE_TIMED_OUT) {
+        s_pairing_closed = true;
+        ESP_LOGI(TAG, "pairing closed after 10 minutes; the web page's Apple Home tab reopens it");
+    }
+}
+
 static bool services_changed(const rc_settings_t *s)
 {
     char sig[RC_EXPOSED_NAMES_LEN], old[RC_EXPOSED_NAMES_LEN] = "";
@@ -269,6 +279,7 @@ esp_err_t homekit_bridge_start(void)
 
     bool changed = services_changed(s);
     free(s);
+    hap_register_event_handler(hap_event);
     if (hap_start() != HAP_SUCCESS) {
         ESP_LOGE(TAG, "HAP didn't start");
         return ESP_FAIL;
@@ -296,6 +307,17 @@ void homekit_bridge_info(homekit_info_t *out)
     out->paired = out->controllers > 0;
     strlcpy(out->setup_code, identity_get()->hap_setup_code, sizeof(out->setup_code));
     strlcpy(out->setup_uri, s_setup_uri, sizeof(out->setup_uri));
+}
+
+void homekit_bridge_open_pairing(void)
+{
+    /* Unpaired, HAP has nothing else to announce, so re-announcing from the web
+     * server's task doesn't race the HAP task. */
+    if (s_running && s_pairing_closed && hap_get_paired_controller_count() == 0) {
+        s_pairing_closed = false;
+        hap_pair_setup_re_enable();
+        ESP_LOGI(TAG, "pairing reopened for 10 minutes");
+    }
 }
 
 void homekit_bridge_reset_pairings(void)

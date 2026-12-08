@@ -35,6 +35,32 @@ static esp_timer_handle_t s_ap_timer, s_reconnect_timer;
 static bool s_services_started;
 static char s_host[33], s_instance[65];
 static bool s_delegate_added;
+static uint8_t s_fail_reason; /* why the last attempt to join failed; 0 once connected */
+
+/* What a failed join means, in the words the Wi-Fi tab shows. */
+static const char *fail_text(uint8_t reason)
+{
+    switch (reason) {
+    case 0:
+        return "";
+    case WIFI_REASON_NO_AP_FOUND:
+        return "Network not found. It must be 2.4 GHz and in range.";
+    case WIFI_REASON_NO_AP_FOUND_W_COMPATIBLE_SECURITY:
+    case WIFI_REASON_NO_AP_FOUND_IN_AUTHMODE_THRESHOLD:
+        return "The network's security isn't supported (it needs WPA2 or WPA3 Personal).";
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_AUTH_FAIL:
+    case WIFI_REASON_MIC_FAILURE:
+        return "Wrong password?";
+    case WIFI_REASON_ASSOC_FAIL:
+    case WIFI_REASON_CONNECTION_FAIL:
+    case WIFI_REASON_ASSOC_TOOMANY:
+        return "The access point refused the connection.";
+    default:
+        return "Couldn't connect.";
+    }
+}
 
 /* ---------- setup network ---------- */
 
@@ -127,11 +153,19 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
+        const wifi_event_sta_disconnected_t *ev = data;
         bool was = s_connected;
         s_connected = false;
+        bool changed = !was && ev->reason != s_fail_reason;
+        if (!was) {
+            s_fail_reason = ev->reason;
+        }
         xSemaphoreGive(s_lock);
         if (was) {
-            ESP_LOGW(TAG, "Wi-Fi disconnected");
+            ESP_LOGW(TAG, "Wi-Fi disconnected (reason %u)", ev->reason);
+        } else if (changed) { /* once per new reason, not on every retry */
+            ESP_LOGW(TAG, "Wi-Fi \"%.32s\" didn't connect: %s (reason %u)", (const char *)ev->ssid,
+                     fail_text(ev->reason), ev->reason);
         }
         /* Matter reconnects too; this is the backstop for when it isn't. */
         esp_timer_stop(s_reconnect_timer);
@@ -140,6 +174,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         ip_event_got_ip_t *ev = data;
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_connected = true;
+        s_fail_reason = 0;
         s_ip = ev->ip_info.ip;
         mdns_update_locked();
         xSemaphoreGive(s_lock);
@@ -252,6 +287,7 @@ void net_get_status(net_status_t *out)
         snprintf(out->ip, sizeof(out->ip), IPSTR, IP2STR(&s_ip));
     }
     out->ap_active = s_ap_active;
+    strlcpy(out->error, s_connected ? "" : fail_text(s_fail_reason), sizeof(out->error));
     xSemaphoreGive(s_lock);
     strlcpy(out->ap_ssid, s_ap_ssid, sizeof(out->ap_ssid));
     wifi_ap_record_t ap;
@@ -273,7 +309,13 @@ int net_scan(net_ap_t *out, int max)
         esp_wifi_disconnect();
         paused = true;
     }
-    wifi_scan_config_t sc = {.show_hidden = false};
+    /* Short dwell on each channel, and back to the home channel in between, so a phone on
+     * the setup network doesn't miss so many beacons that it drops off. */
+    wifi_scan_config_t sc = {
+        .show_hidden = false,
+        .scan_time.active = {.min = 0, .max = 60},
+        .home_chan_dwell_time = 100,
+    };
     esp_err_t err = ESP_FAIL;
     for (int attempt = 0; attempt < 3; attempt++) {
         err = esp_wifi_scan_start(&sc, true);

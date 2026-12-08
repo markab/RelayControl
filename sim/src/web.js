@@ -252,7 +252,7 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         },
 
         "GET wifi": () => ({
-            ssid: settings.data.wifi.ssid, connected: true, ip: ip(), rssi: -58,
+            ssid: settings.data.wifi.ssid, connected: true, ip: ip(), rssi: -58, error: null,
             hostname: hostname(), name: settings.name,
         }),
 

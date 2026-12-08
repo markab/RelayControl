@@ -23,6 +23,9 @@ typedef struct {
 /* Builds the accessory from the saved settings and starts HAP. After net_init. */
 esp_err_t homekit_bridge_start(void);
 void homekit_bridge_info(homekit_info_t *out);
+/* An unpaired accessory stops advertising after 10 minutes (HAP spec): this reopens
+ * pairing for another 10. Does nothing if it is paired or still open. */
+void homekit_bridge_open_pairing(void);
 /* Removes every pairing; HAP restarts the controller about a second later. */
 void homekit_bridge_reset_pairings(void);
 

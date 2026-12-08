@@ -114,7 +114,7 @@ Everything below requires a session.
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /api/wifi` | | `{"ssid", "connected", "ip", "rssi", "hostname", "name"}`. The password is never returned. |
+| `GET /api/wifi` | | `{"ssid", "connected", "ip", "rssi", "error", "hostname", "name"}`. `error` says why joining the network failed ("Wrong password?"), or is null. The password is never returned. |
 | `GET /api/wifi/scan` | | `{"networks": [{"ssid", "rssi", "secure"}]}`, strongest first. 409 if the radio couldn't scan just then. |
 | `POST /api/wifi` | `{"ssid", "password"?}` | Saves and reconnects: `{"reconnecting": true}`. If `password` is omitted and the SSID is unchanged, the stored one is kept. |
 | `POST /api/device` | `{"name"?, "hostname"?}` | Name 1–32 characters. Hostname is 1–32 of `a-z 0-9 -`, not starting or ending with `-`. |
@@ -135,6 +135,8 @@ Everything below requires a session.
 ```
 
 `qr` is the QR code module matrix: `rows[y][x] == "1"` is dark. The device builds it (firmware: `espressif/qrcode`), so the page needs no QR library.
+
+An unpaired controller stops advertising to Apple Home 10 minutes after it starts (HAP spec). A `GET /api/pairing`, which the Apple Home tab makes, reopens HomeKit pairing for another 10 minutes.
 
 | Method and path | Body | Effect |
 |---|---|---|

@@ -23,6 +23,7 @@ typedef struct {
     int rssi;
     bool ap_active;
     char ap_ssid[33];
+    char error[80]; /* why joining the network failed, or "" */
 } net_status_t;
 
 typedef struct {
