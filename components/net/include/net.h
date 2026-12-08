@@ -58,8 +58,9 @@ void net_print_wifi(void);
  * Matter's and net's own retries paused, and its result. channel 0 searches as
  * configured; 1-13 tries only that channel. plain tries with only the name and password
  * set, every other station setting left at the driver's default. pin_ap joins the
- * strongest access point a scan hears with the saved name, by address and channel. */
-void net_test_join(uint8_t channel, bool plain, bool pin_ap);
+ * strongest access point a scan hears with the saved name, by address and channel.
+ * no_wpa3_compat turns off ESP-IDF 6's WPA3 compatible mode (RSN override). */
+void net_test_join(uint8_t channel, bool plain, bool pin_ap, bool no_wpa3_compat);
 /* USB console: Wi-Fi modem power save (on by default; Bluetooth needs it on). */
 void net_set_power_save(bool on);
 /* Saves and connects. password NULL keeps the saved one if ssid is unchanged. */

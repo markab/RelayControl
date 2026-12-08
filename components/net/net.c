@@ -553,14 +553,21 @@ static void print_config(const wifi_config_t *c)
            c->sta.pmf_cfg.required, c->sta.sae_pwe_h2e, c->sta.failure_retry_cnt);
 }
 
-void net_test_join(uint8_t channel, bool plain, bool pin_ap)
+void net_test_join(uint8_t channel, bool plain, bool pin_ap, bool no_wpa3_compat)
 {
     uint8_t ap_bssid[6] = {0}, ap_channel = 0;
     if (pin_ap) { /* the strongest access point with the saved name, from a scan */
         net_status_t st;
         net_get_status(&st);
-        int n;
-        wifi_ap_record_t *recs = scan_records(&n);
+        int n = 0;
+        wifi_ap_record_t *recs = NULL;
+        for (int attempt = 0; attempt < 3 && n <= 0; attempt++) { /* a retry can cut a scan short */
+            free(recs);
+            recs = scan_records(&n);
+            if (n <= 0) {
+                vTaskDelay(pdMS_TO_TICKS(1500));
+            }
+        }
         for (int i = 0; recs && i < n && !ap_channel; i++) {
             if (strncmp((const char *)recs[i].ssid, st.ssid, sizeof(recs[i].ssid)) == 0) {
                 memcpy(ap_bssid, recs[i].bssid, 6);
@@ -594,6 +601,11 @@ void net_test_join(uint8_t channel, bool plain, bool pin_ap)
         memcpy(c.sta.password, saved.sta.password, sizeof(c.sta.password));
         esp_wifi_set_config(WIFI_IF_STA, &c);
         printf("trying with default settings\n");
+    }
+    if (no_wpa3_compat) {
+        c.sta.disable_wpa3_compatible_mode = 1;
+        esp_wifi_set_config(WIFI_IF_STA, &c);
+        printf("trying with WPA3 compatible mode (RSN override) off\n");
     }
     if (pin_ap) {
         c.sta.channel = ap_channel;
@@ -634,7 +646,7 @@ void net_test_join(uint8_t channel, bool plain, bool pin_ap)
     } else {
         printf("no result after %d ms\n", took);
     }
-    if (channel || plain || pin_ap) {
+    if (channel || plain || pin_ap || no_wpa3_compat) {
         if (up) { /* keep what worked, and say so */
             printf("these settings worked; they stay until the next restart\n");
         } else {

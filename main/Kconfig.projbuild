@@ -37,13 +37,13 @@ menu "RelayControl"
         range 500 10000
         default 2000
 
-    config RC_MATTER
-        bool "Start Matter (Alexa, Google) and its Bluetooth pairing"
-        default y
+    config RC_HOMEKIT_ONLY
+        bool "HomeKit only: don't start Matter (Alexa, Google) or Bluetooth"
+        default n
         help
-            Off builds a HomeKit-only controller, with no Bluetooth: for testing
-            Wi-Fi without Bluetooth sharing the radio, or if memory is too short
-            for both.
+            For testing Wi-Fi without Bluetooth sharing the radio, or if memory is
+            too short for both. Off by default, and a build whose sdkconfig predates
+            this option also starts Matter.
 
     config RC_UPDATE_MANIFEST_URL
         string "Release manifest URL for online updates"
