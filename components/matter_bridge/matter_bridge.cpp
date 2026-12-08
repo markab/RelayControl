@@ -25,10 +25,12 @@
 #include <app-common/zap-generated/attributes/Accessors.h>
 #include <app-common/zap-generated/cluster-objects.h>
 #include <app/CommandHandler.h>
+#include <app/clusters/closure-control-server/ClosureControlClusterDelegate.h>
 #include <app/clusters/window-covering-server/window-covering-server.h>
 #include <app/server/Server.h>
 #include <crypto/CHIPCryptoPAL.h>
 #include <esp_matter.h>
+#include <clusters/closure_control/integration.h>
 #include <esp_matter_providers.h>
 #include <platform/CommissionableDataProvider.h>
 #include <platform/ConnectivityManager.h>
@@ -48,6 +50,9 @@
 using namespace esp_matter;
 using namespace chip::app::Clusters;
 using chip::app::Clusters::WindowCovering::NPercent100ths;
+namespace CC = chip::app::Clusters::ClosureControl;
+using IMStatus = chip::Protocols::InteractionModel::Status;
+using chip::app::DataModel::MakeNullable;
 
 static const char *TAG = "matter";
 
@@ -56,7 +61,8 @@ static constexpr uint16_t kOpen = 0, kClosed = 10000;
 static constexpr uint32_t kSpake2pIterations = 1000;
 
 static bool s_running;
-static uint16_t s_door_ep = kNoEndpoint;
+static uint16_t s_door_ep = kNoEndpoint;    /* the door as a Window Covering */
+static uint16_t s_closure_ep = kNoEndpoint; /* or as a Matter 1.5 Closure */
 static uint16_t s_ch_ep[RC_CHANNELS];
 static int8_t s_last_on[RC_CHANNELS];
 static std::atomic<bool> s_allow_open{true};
@@ -162,6 +168,42 @@ static DeviceInfo s_device_info;
 
 /* ---------- state to attributes (Matter thread) ---------- */
 
+static CC::GenericOverallCurrentState closure_current(const control_status_t &c)
+{
+    CC::CurrentPositionEnum p = c.door_state == DOOR_OPEN     ? CC::CurrentPositionEnum::kFullyOpened
+                              : c.door_state == DOOR_CLOSED ? CC::CurrentPositionEnum::kFullyClosed
+                                                            : CC::CurrentPositionEnum::kPartiallyOpened;
+    /* SecureState stays null: without sensors, "closed" is only an estimate. */
+    return CC::GenericOverallCurrentState(chip::MakeOptional(MakeNullable(p)));
+}
+
+static void sync_closure(const control_status_t &c)
+{
+    CC::ClosureControlCluster *cl = CC::GetClusterInstance(s_closure_ep);
+    if (!cl) {
+        return;
+    }
+    bool moving = c.door_state == DOOR_OPENING || c.door_state == DOOR_CLOSING;
+    bool was_moving = cl->GetMainState() == CC::MainStateEnum::kMoving;
+    chip::app::DataModel::Nullable<CC::GenericOverallTargetState> tgt;
+    if (c.door_target == DOOR_OPEN || c.door_target == DOOR_CLOSED) {
+        tgt.SetNonNull(CC::GenericOverallTargetState(chip::MakeOptional(MakeNullable(
+            c.door_target == DOOR_OPEN ? CC::TargetPositionEnum::kMoveToFullyOpen
+                                       : CC::TargetPositionEnum::kMoveToFullyClosed))));
+    }
+    CHIP_ERROR e[4] = {
+        cl->SetOverallCurrentState(MakeNullable(closure_current(c))),
+        cl->SetOverallTargetState(tgt),
+        cl->SetMainState(moving ? CC::MainStateEnum::kMoving : CC::MainStateEnum::kStopped),
+        was_moving && !moving ? cl->GenerateMovementCompletedEvent() : CHIP_NO_ERROR,
+    };
+    for (int i = 0; i < 4; i++) {
+        if (e[i] != CHIP_NO_ERROR) {
+            ESP_LOGW(TAG, "Closure state %d: %" CHIP_ERROR_FORMAT, i, e[i].Format());
+        }
+    }
+}
+
 static void sync_work(intptr_t)
 {
     s_sync_pending = false;
@@ -189,6 +231,9 @@ static void sync_work(intptr_t)
             WindowCovering::LiftPositionSet(s_door_ep, NPercent100ths(cur));
         }
     }
+    if (s_closure_ep != kNoEndpoint) {
+        sync_closure(c);
+    }
 
     for (int i = 0; i < RC_CHANNELS && i < c.relay_count; i++) {
         if (s_ch_ep[i] != kNoEndpoint && s_last_on[i] != (int8_t)c.relay_on[i]) {
@@ -211,6 +256,23 @@ static void on_change(void)
 
 /* ---------- door commands ---------- */
 
+/* Presses the door's button for a Matter command. Returns why it was refused, or null. */
+static const char *door_press(bool open)
+{
+    const char *why = nullptr;
+    if (open && !s_allow_open) {
+        why = "\"Allow open\" is off";
+    } else if (control_door(open ? DOOR_CMD_OPEN : DOOR_CMD_CLOSE) != DOOR_OK) {
+        why = "the relays refused it (interlock or dead time)";
+    }
+    if (why) {
+        ESP_LOGW(TAG, "door %s from Matter refused: %s", open ? "open" : "close", why);
+    } else {
+        ESP_LOGI(TAG, "door %s from Matter", open ? "open" : "close");
+    }
+    return why;
+}
+
 /* Runs before the Window Covering cluster's handler for each door command. The cluster
  * always answers Success and ignores the delegate's result, so the button is pressed here:
  * a refusal answers Failure, so Alexa reports it didn't work, and stops the cluster
@@ -231,17 +293,9 @@ static esp_err_t door_command(const chip::app::ConcreteCommandPath &path, chip::
     }
     default: return ESP_OK; /* StopMotion: the delegate */
     }
-    const char *why = nullptr;
-    if (open && !s_allow_open) {
-        why = "\"Allow open\" is off";
-    } else if (control_door(open ? DOOR_CMD_OPEN : DOOR_CMD_CLOSE) != DOOR_OK) {
-        why = "the relays refused it (interlock or dead time)";
-    }
-    if (!why) {
-        ESP_LOGI(TAG, "door %s from Matter", open ? "open" : "close");
+    if (!door_press(open)) {
         return ESP_OK;
     }
-    ESP_LOGW(TAG, "door %s from Matter refused: %s", open ? "open" : "close", why);
     auto *handler = static_cast<chip::app::CommandHandler *>(opaque);
     if (handler) {
         handler->AddStatus(path, chip::Protocols::InteractionModel::Status::Failure);
@@ -268,6 +322,47 @@ public:
 };
 
 static DoorDelegate s_door_delegate;
+
+/* The door as a Matter 1.5 Closure: MoveTo fully open or fully closed, and Stop. The
+ * cluster sets MainState and the target after a Success; sync_closure then reports
+ * what the door is really doing. */
+class ClosureDelegate : public CC::ClosureControlClusterDelegate {
+public:
+    IMStatus HandleStopCommand() override
+    {
+        ESP_LOGI(TAG, "door stop from Matter");
+        control_door(DOOR_CMD_STOP);
+        on_change();
+        return IMStatus::Success;
+    }
+
+    IMStatus HandleMoveToCommand(const chip::Optional<CC::TargetPositionEnum> &position, const chip::Optional<bool> &,
+                                 const chip::Optional<chip::app::Clusters::Globals::ThreeLevelAutoEnum> &) override
+    {
+        if (!position.HasValue()) {
+            return IMStatus::Success; /* latch or speed only: not features of this door */
+        }
+        bool open;
+        switch (position.Value()) {
+        case CC::TargetPositionEnum::kMoveToFullyOpen: open = true; break;
+        case CC::TargetPositionEnum::kMoveToFullyClosed: open = false; break;
+        default: return IMStatus::ConstraintError; /* no pedestrian, ventilation or signature positions */
+        }
+        if (door_press(open)) {
+            return IMStatus::Failure;
+        }
+        on_change();
+        return IMStatus::Success;
+    }
+
+    IMStatus HandleCalibrateCommand() override { return IMStatus::UnsupportedCommand; }
+    bool IsReadyToMove() override { return true; }
+    chip::ElapsedS GetCalibrationCountdownTime() override { return 0; }
+    chip::ElapsedS GetMovingCountdownTime() override { return 0; }
+    chip::ElapsedS GetWaitingForMotionCountdownTime() override { return 0; }
+};
+
+static ClosureDelegate s_closure_delegate;
 
 /* ---------- outputs, identify, events ---------- */
 
@@ -438,7 +533,24 @@ esp_err_t matter_bridge_start(void)
 
     control_status_t c;
     control_get_status(&c);
-    if (settings_door_enabled(&s->relays)) {
+    if (settings_door_enabled(&s->relays) && s->matter_type == RC_MATTER_CLOSURE) {
+        /* Matter 1.5 Closure, tagged as a garage door (Closure namespace 0x44, GarageDoor 0x05). */
+        endpoint::closure::config_t cc;
+        cc.closure_control.feature_flags = cluster::closure_control::feature::positioning::get_id();
+        cc.closure_control.delegate = &s_closure_delegate;
+        endpoint_t *ep = endpoint::closure::create(node, &cc, ENDPOINT_FLAG_NONE, nullptr);
+        if (ep) {
+            s_closure_ep = endpoint::get_id(ep);
+            cluster::descriptor::feature::tag_list::add(cluster::get(ep, Descriptor::Id));
+            static chip::app::DataModel::Provider::SemanticTag garage;
+            garage.namespaceID = 0x44;
+            garage.tag = 0x05;
+            endpoint::set_semantic_tags(ep, &garage, 1);
+            CC::MatterClosureControlSetDelegate(s_closure_ep, s_closure_delegate);
+            CC::MatterClosureControlSetInitialOverallCurrentState(s_closure_ep, MakeNullable(closure_current(c)));
+            ESP_LOGI(TAG, "door: Matter 1.5 Closure (garage door) on endpoint %u", s_closure_ep);
+        }
+    } else if (settings_door_enabled(&s->relays)) {
         uint16_t pos = (uint16_t)((100 - c.door_position) * 100);
         endpoint::window_covering::config_t wc(17); /* end product: roller shutter */
         wc.window_covering.type = 6;                /* Shutter */
@@ -480,9 +592,6 @@ esp_err_t matter_bridge_start(void)
         if (ep) {
             s_ch_ep[i] = endpoint::get_id(ep);
         }
-    }
-    if (s->matter_type == RC_MATTER_CLOSURE) {
-        ESP_LOGW(TAG, "the Closure device type isn't built yet: the door is a Window Covering");
     }
     free(s);
 

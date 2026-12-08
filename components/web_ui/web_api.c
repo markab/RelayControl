@@ -444,8 +444,6 @@ cJSON *api_matter_set(web_req_t *r)
         web_fail(r, 400, "allow_open must be true or false");
     } else if ((int)t < 0) {
         web_fail(r, 400, "type must be window or closure");
-    } else if (t == RC_MATTER_CLOSURE) {
-        web_fail(r, 400, "The Closure type isn't available in this firmware yet");
     } else {
         bool restart_required = t != s->matter_type;
         if (allow) {

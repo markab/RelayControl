@@ -52,9 +52,6 @@ CONFIG_DEVICE_PRODUCT_ID=0x8001
 CONFIG_CUSTOM_COMMISSIONABLE_DATA_PROVIDER=y
 # Maker, product and serial for the apps (matter_bridge.cpp), not the SDK's TEST_ values.
 CONFIG_CUSTOM_DEVICE_INSTANCE_INFO_PROVIDER=y
-# The version as one number (major*10000 + minor*100 + patch): Alexa shows this one.
-# CMakeLists.txt checks it matches PROJECT_VER.
-CONFIG_DEVICE_SOFTWARE_VERSION_NUMBER=100
 
 # ---- HomeKit ----
 # Port 80 is the web page's.
