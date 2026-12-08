@@ -57,8 +57,11 @@ void net_print_wifi(void);
 /* USB console: prints the saved station config, then one connection attempt with
  * Matter's and net's own retries paused, and its result. channel 0 searches as
  * configured; 1-13 tries only that channel. plain tries with only the name and password
- * set, every other station setting left at the driver's default. */
-void net_test_join(uint8_t channel, bool plain);
+ * set, every other station setting left at the driver's default. pin_ap joins the
+ * strongest access point a scan hears with the saved name, by address and channel. */
+void net_test_join(uint8_t channel, bool plain, bool pin_ap);
+/* USB console: Wi-Fi modem power save (on by default; Bluetooth needs it on). */
+void net_set_power_save(bool on);
 /* Saves and connects. password NULL keeps the saved one if ssid is unchanged. */
 esp_err_t net_set_wifi(const char *ssid, const char *password);
 esp_err_t net_set_hostname(const char *hostname, const char *instance_name);

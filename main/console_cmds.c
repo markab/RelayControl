@@ -151,12 +151,17 @@ static int cmd_wifi(int argc, char **argv)
 {
     if (argc > 1 && strcmp(argv[1], "join") == 0) {
         bool plain = argc > 2 && strcmp(argv[2], "plain") == 0;
-        long ch = argc > 2 && !plain ? strtol(argv[2], NULL, 10) : 0;
+        bool ap = argc > 2 && strcmp(argv[2], "ap") == 0;
+        long ch = argc > 2 && !plain && !ap ? strtol(argv[2], NULL, 10) : 0;
         if (ch < 0 || ch > 13) {
-            printf("usage: wifi join [plain | 1-13]\n");
+            printf("usage: wifi join [plain | ap | 1-13]\n");
             return 1;
         }
-        net_test_join((uint8_t)ch, plain);
+        net_test_join((uint8_t)ch, plain, ap);
+        return 0;
+    }
+    if (argc > 2 && strcmp(argv[1], "ps") == 0) {
+        net_set_power_save(strcmp(argv[2], "off") != 0);
         return 0;
     }
     net_print_wifi();
@@ -205,7 +210,7 @@ void console_cmds_register(void)
         {.command = "door", .help = "door open|close|stop|status", .func = cmd_door},
         {.command = "status", .help = "door and relay state", .func = cmd_status},
         {.command = "info", .help = "firmware, chip, flash, heap, MAC", .func = cmd_info},
-        {.command = "wifi", .help = "wifi [join [plain | channel]]: saved network and what a scan hears; join tries once and says why it fails", .func = cmd_wifi},
+        {.command = "wifi", .help = "wifi [join [plain | ap | channel] | ps on|off]: saved network and what a scan hears; join tries once and says why it fails", .func = cmd_wifi},
         {.command = "identify", .help = "blink the LED and beep", .func = cmd_identify},
         {.command = "beep", .help = "beep [hz] [ms]", .func = cmd_beep},
         {.command = "led", .help = "led <r> <g> <b>", .func = cmd_led},

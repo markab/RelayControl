@@ -553,8 +553,29 @@ static void print_config(const wifi_config_t *c)
            c->sta.pmf_cfg.required, c->sta.sae_pwe_h2e, c->sta.failure_retry_cnt);
 }
 
-void net_test_join(uint8_t channel, bool plain)
+void net_test_join(uint8_t channel, bool plain, bool pin_ap)
 {
+    uint8_t ap_bssid[6] = {0}, ap_channel = 0;
+    if (pin_ap) { /* the strongest access point with the saved name, from a scan */
+        net_status_t st;
+        net_get_status(&st);
+        int n;
+        wifi_ap_record_t *recs = scan_records(&n);
+        for (int i = 0; recs && i < n && !ap_channel; i++) {
+            if (strncmp((const char *)recs[i].ssid, st.ssid, sizeof(recs[i].ssid)) == 0) {
+                memcpy(ap_bssid, recs[i].bssid, 6);
+                ap_channel = recs[i].primary;
+                printf("strongest \"%s\": %02x:%02x:%02x:%02x:%02x:%02x, channel %u, %d dBm\n", st.ssid,
+                       ap_bssid[0], ap_bssid[1], ap_bssid[2], ap_bssid[3], ap_bssid[4], ap_bssid[5], ap_channel,
+                       recs[i].rssi);
+            }
+        }
+        free(recs);
+        if (!ap_channel) {
+            printf("the scan didn't hear \"%s\"\n", st.ssid);
+            return;
+        }
+    }
     if (s_scan_hook) {
         s_scan_hook(true);
     }
@@ -573,6 +594,13 @@ void net_test_join(uint8_t channel, bool plain)
         memcpy(c.sta.password, saved.sta.password, sizeof(c.sta.password));
         esp_wifi_set_config(WIFI_IF_STA, &c);
         printf("trying with default settings\n");
+    }
+    if (pin_ap) {
+        c.sta.channel = ap_channel;
+        c.sta.bssid_set = 1;
+        memcpy(c.sta.bssid, ap_bssid, 6);
+        esp_wifi_set_config(WIFI_IF_STA, &c);
+        printf("trying that access point only\n");
     }
     if (channel) {
         c.sta.channel = channel;
@@ -606,7 +634,7 @@ void net_test_join(uint8_t channel, bool plain)
     } else {
         printf("no result after %d ms\n", took);
     }
-    if (channel || plain) {
+    if (channel || plain || pin_ap) {
         if (up) { /* keep what worked, and say so */
             printf("these settings worked; they stay until the next restart\n");
         } else {
@@ -620,4 +648,10 @@ void net_test_join(uint8_t channel, bool plain)
     if (!up && net_provisioned()) {
         esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
     }
+}
+
+void net_set_power_save(bool on)
+{
+    esp_err_t e = esp_wifi_set_ps(on ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+    printf("Wi-Fi power save %s: %s\n", on ? "on" : "off", esp_err_to_name(e));
 }
