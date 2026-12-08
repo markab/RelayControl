@@ -132,6 +132,7 @@ Still nothing wired. Listen for the relay clicks and watch each channel's LED.
 2. On the **Wi‑Fi** tab, scan, choose the home network and save. Set the device name, for example "Garage".
    - [ ] The log shows `Wi-Fi connected: <address> (http://relaycontrol-xxxx.local)`.
    - [ ] The setup network stays on for 15 minutes, so the page can follow, then closes (`setup network closing (time limit)`), and the LED turns dim green.
+   - [ ] If it doesn't join, the Wi‑Fi tab and the log say why (for example `Network not found`), and the console's `wifi` command lists each network the board hears, with its signal, channel and security.
    - [ ] `http://relaycontrol-xxxx.local` opens from the Mac and the iPhone on the home Wi‑Fi. If only the address works, mDNS isn't crossing between network segments: see the note under stage 6.
 
 3. **Control** tab:

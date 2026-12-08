@@ -193,6 +193,7 @@ make -C test/host
 | `relay <1-6> on\|off\|pulse [ms]` | Drive one relay; door relays are interlocked and cut off after 2 s |
 | `alloff` | Every relay off |
 | `door open\|close\|stop\|status` | Drive the door through the state machine |
+| `wifi` | The saved network, why joining it last failed, and every network a scan hears: signal, channel, security, access point |
 | `identify` | Blink the LED and beep |
 | `beep [hz] [ms]`, `led r g b` | Test the buzzer and LED |
 

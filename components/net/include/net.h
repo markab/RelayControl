@@ -47,6 +47,9 @@ void net_get_status(net_status_t *out);
 /* Blocking scan (a few seconds). Strongest first, one entry per name. Returns the count. */
 /* Networks found, strongest first; -1 if the radio couldn't scan (try again). */
 int net_scan(net_ap_t *out, int max);
+/* USB console: the saved network, why it last failed, and everything a scan hears
+ * (signal, channel, security, access point). */
+void net_print_wifi(void);
 /* Saves and connects. password NULL keeps the saved one if ssid is unchanged. */
 esp_err_t net_set_wifi(const char *ssid, const char *password);
 esp_err_t net_set_hostname(const char *hostname, const char *instance_name);

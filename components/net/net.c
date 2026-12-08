@@ -62,6 +62,18 @@ static const char *fail_text(uint8_t reason)
     }
 }
 
+/* How the station looks for its network. Check every channel and take the strongest
+ * access point with the name (a home with several access points has one name on
+ * several channels), and accept both WPA3 handshakes, as WPA3-only networks may
+ * require hash-to-element. */
+static void sta_tune(wifi_config_t *c)
+{
+    c->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    c->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    c->sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    c->sta.pmf_cfg.capable = true;
+}
+
 /* ---------- setup network ---------- */
 
 static void ap_timer_cb(void *arg)
@@ -222,6 +234,12 @@ esp_err_t net_init(const char *hostname)
     esp_timer_create(&tr, &s_reconnect_timer);
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    /* A network saved by an earlier version, or by Matter pairing, gets the same search. */
+    wifi_config_t saved = {0};
+    if (esp_wifi_get_config(WIFI_IF_STA, &saved) == ESP_OK && saved.sta.ssid[0]) {
+        sta_tune(&saved);
+        esp_wifi_set_config(WIFI_IF_STA, &saved);
+    }
     if (!net_provisioned()) {
         ESP_LOGW(TAG, "no Wi-Fi network set");
         net_setup_ap_start(0);
@@ -296,7 +314,9 @@ void net_get_status(net_status_t *out)
     }
 }
 
-int net_scan(net_ap_t *out, int max)
+/* Scans and returns the driver's records, strongest first (free them), or NULL with
+ * *n = -1 if the radio couldn't scan. */
+static wifi_ap_record_t *scan_records(int *n)
 {
     /* The driver refuses to scan while the station is trying to connect, which it
      * keeps doing for a saved network that isn't reachable: pause that meanwhile. */
@@ -330,15 +350,28 @@ int net_scan(net_ap_t *out, int max)
     }
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "scan failed: %s", esp_err_to_name(err));
-        return -1;
+        *n = -1;
+        return NULL;
     }
-    uint16_t n = 24;
-    wifi_ap_record_t *recs = calloc(n, sizeof(*recs));
+    uint16_t got = 24;
+    wifi_ap_record_t *recs = calloc(got, sizeof(*recs));
     if (!recs) {
         esp_wifi_clear_ap_list();
-        return 0;
+        *n = 0;
+        return NULL;
     }
-    esp_wifi_scan_get_ap_records(&n, recs);
+    esp_wifi_scan_get_ap_records(&got, recs);
+    *n = got;
+    return recs;
+}
+
+int net_scan(net_ap_t *out, int max)
+{
+    int n;
+    wifi_ap_record_t *recs = scan_records(&n);
+    if (!recs) {
+        return n;
+    }
     int count = 0;
     /* The driver lists strongest first, so the first of each name is its strongest. */
     for (int i = 0; i < n && count < max; i++) {
@@ -380,7 +413,7 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
         memcpy(c.sta.password, cur.sta.password, sizeof(c.sta.password));
     }
     c.sta.threshold.authmode = c.sta.password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
-    c.sta.pmf_cfg.capable = true;
+    sta_tune(&c);
     esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &c);
     if (err) {
         return err;
@@ -412,4 +445,50 @@ bool net_is_setup_client(uint32_t addr)
 bool net_time_valid(void)
 {
     return time(NULL) > 1767225600; /* 2026-01-01 */
+}
+
+static const char *auth_name(wifi_auth_mode_t a)
+{
+    switch (a) {
+    case WIFI_AUTH_OPEN: return "open";
+    case WIFI_AUTH_WEP: return "WEP";
+    case WIFI_AUTH_WPA_PSK: return "WPA";
+    case WIFI_AUTH_WPA2_PSK: return "WPA2";
+    case WIFI_AUTH_WPA_WPA2_PSK: return "WPA/WPA2";
+    case WIFI_AUTH_WPA3_PSK: return "WPA3";
+    case WIFI_AUTH_WPA2_WPA3_PSK: return "WPA2/WPA3";
+    case WIFI_AUTH_WPA2_ENTERPRISE: return "WPA2-Ent";
+    case WIFI_AUTH_WPA3_ENTERPRISE: return "WPA3-Ent";
+    default: return "other";
+    }
+}
+
+void net_print_wifi(void)
+{
+    net_status_t st;
+    net_get_status(&st);
+    printf("saved network: \"%s\"  %s%s\n", st.ssid, st.connected ? "connected, " : "not connected",
+           st.connected ? st.ip : "");
+    if (st.error[0]) {
+        printf("last failure: %s (reason %u)\n", st.error, s_fail_reason);
+    }
+    if (st.connected) {
+        printf("signal: %d dBm\n", st.rssi);
+    }
+    printf("setup network: %s\n", st.ap_active ? st.ap_ssid : "off");
+    int n;
+    wifi_ap_record_t *recs = scan_records(&n);
+    if (!recs) {
+        printf(n < 0 ? "scan failed: the radio is busy, try again\n" : "out of memory\n");
+        return;
+    }
+    printf("%-32s %5s %3s  %-9s %s\n", "network", "dBm", "ch", "security", "access point");
+    for (int i = 0; i < n; i++) {
+        const uint8_t *b = recs[i].bssid;
+        printf("%-32.32s %5d %3u  %-9s %02x:%02x:%02x:%02x:%02x:%02x%s\n",
+               recs[i].ssid[0] ? (const char *)recs[i].ssid : "(hidden)", recs[i].rssi, recs[i].primary,
+               auth_name(recs[i].authmode), b[0], b[1], b[2], b[3], b[4], b[5],
+               strncmp((const char *)recs[i].ssid, st.ssid, sizeof(recs[i].ssid)) == 0 ? "  <- saved" : "");
+    }
+    free(recs);
 }

@@ -14,6 +14,7 @@
 #include "esp_mac.h"
 #include "esp_system.h"
 #include "indicators.h"
+#include "net.h"
 
 static int parse_channel(const char *s)
 {
@@ -146,6 +147,14 @@ static int cmd_info(int argc, char **argv)
     return 0;
 }
 
+static int cmd_wifi(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    net_print_wifi();
+    return 0;
+}
+
 static int cmd_identify(int argc, char **argv)
 {
     (void)argc;
@@ -188,6 +197,7 @@ void console_cmds_register(void)
         {.command = "door", .help = "door open|close|stop|status", .func = cmd_door},
         {.command = "status", .help = "door and relay state", .func = cmd_status},
         {.command = "info", .help = "firmware, chip, flash, heap, MAC", .func = cmd_info},
+        {.command = "wifi", .help = "saved network, last failure, and what a scan hears", .func = cmd_wifi},
         {.command = "identify", .help = "blink the LED and beep", .func = cmd_identify},
         {.command = "beep", .help = "beep [hz] [ms]", .func = cmd_beep},
         {.command = "led", .help = "led <r> <g> <b>", .func = cmd_led},
