@@ -65,7 +65,7 @@ Nothing is wired to the relays yet.
    Leave it open for the rest of the session. `Ctrl+]` leaves it, and `Ctrl+T Ctrl+R` resets the board.
 
    - [ ] The board beeps once and the LED lights white for a moment, then blinks blue (setup network on).
-   - [ ] The log shows the setup block, starting `RelayControl 0.0.1`. It gives the web page name, the setup network `RelayControl-XXXX` with its password, the HomeKit code and the Matter passcode. **Copy the setup network password.**
+   - [ ] The log shows the setup block, starting `RelayControl` and the version. It gives the web page name, the setup network `RelayControl-XXXX` with its password, the HomeKit code and the Matter passcode. **Copy the setup network password.**
    - [ ] `no Wi-Fi network set`, then `setup network "RelayControl-XXXX" is on`.
    - [ ] No `Matter is off`, no `HomeKit is off`, no crash and no reboot loop.
    - [ ] The `relay>` prompt appears. Typing `help` lists the commands.
@@ -219,8 +219,8 @@ idf.py build && tools/package_release.sh
 
 The image is `dist/esp32s3-relay-6ch/firmware.bin`. `dist/` is ignored by git.
 
-1. **A good update.** Set `PROJECT_VER` to `0.0.2-test`, build and package. On the **Firmware** tab, **Install from file** → `firmware.bin`.
-   - [ ] The progress bar fills, the controller restarts, and the page comes back showing 0.0.2-test.
+1. **A good update.** Set `PROJECT_VER` to `0.1.1-test`, build and package. On the **Firmware** tab, **Install from file** → `firmware.bin`.
+   - [ ] The progress bar fills, the controller restarts, and the page comes back showing 0.1.1-test.
    - [ ] The log shows `new firmware: self-test`, then `self-test passed: this firmware is kept`.
    - [ ] The door still works from Apple Home and Alexa without pairing again.
 
@@ -240,19 +240,19 @@ The image is `dist/esp32s3-relay-6ch/firmware.bin`. `dist/` is ignored by git.
 4. **Not RelayControl.** Upload any other ESP32-S3 `.bin`, for example an ESP-IDF example build.
    - [ ] It's refused, naming the other project.
 
-5. **Rollback after a crash.** Set `PROJECT_VER` to `0.0.3-crash`, and add `abort();` as the first line of `app_main()` in `main/app_main.c`. Build, package and upload it.
-   - [ ] The controller restarts, crashes once, and comes back running **0.0.2-test** by itself.
+5. **Rollback after a crash.** Set `PROJECT_VER` to `0.1.2-crash`, and add `abort();` as the first line of `app_main()` in `main/app_main.c`. Build, package and upload it.
+   - [ ] The controller restarts, crashes once, and comes back running **0.1.1-test** by itself.
    - [ ] Remove the `abort();` line.
 
-6. **Rollback after a failed self-test.** Set `PROJECT_VER` to `0.0.4-test`, build, package and upload it. As soon as the controller restarts, switch off the Wi‑Fi network it uses (or block it at the router) for 3 minutes.
-   - [ ] After 2 minutes the log shows `self-test failed: going back to the previous firmware`, and once Wi‑Fi is back it is running 0.0.2-test.
+6. **Rollback after a failed self-test.** Set `PROJECT_VER` to `0.1.3-test`, build, package and upload it. As soon as the controller restarts, switch off the Wi‑Fi network it uses (or block it at the router) for 3 minutes.
+   - [ ] After 2 minutes the log shows `self-test failed: going back to the previous firmware`, and once Wi‑Fi is back it is running 0.1.1-test.
 
    Skip this one if switching off the Wi‑Fi isn't convenient: test 5 exercises the same rollback.
 
 7. Put `CMakeLists.txt` back, and flash the real build again over USB with `tools/flash.sh`.
-   - [ ] `info` shows 0.0.1.
+   - [ ] `info` shows the released version again.
 
-**Check for update** can't be tested until a release is on the Pages site. Until then it should say no release has been published yet.
+**Check for update** needs a release on the Pages site. A controller already on the latest release says it's up to date; one on an older version offers the update.
 
 ## 10. Recovery and failures
 

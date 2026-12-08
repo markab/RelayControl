@@ -8,7 +8,7 @@ Garage door controller firmware for the **Waveshare ESP32-S3-Relay-6CH**, a six-
 
 It needs no cloud service or account of its own. Commands stay on your home network, except when Apple Home or Alexa relays them from outside through your Apple home hub or Echo.
 
-> **Status: in development, not released.** The full firmware (Wi‑Fi, the web page, HomeKit, Matter and signed updates) is written and builds on the [`develop`](https://github.com/markab/RelayControl/tree/develop) branch, but hasn't run on a board yet. `main` keeps the **bring-up build** (relays, door logic, LED, buzzer and a USB serial console) until the first release. The [simulator](sim/README.md) runs the same web page and pairs with Apple Home on a Mac.
+> **Status: 0.1.0, the first release.** Wi‑Fi, the web page, Apple Home, Alexa (Matter) and signed updates run on a real board, tested on the bench ([bring-up results](docs/BRINGUP.md#results)). Not yet tested with a real opener: the wiring, travel time and pulse length, Alexa voice control, an update and rollback over the network, and recovery from power cuts. Check those before relying on it. The [simulator](sim/README.md) runs the same web page and pairs with Apple Home on a Mac.
 
 ## Contents
 

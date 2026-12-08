@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # Firmware version. Release tags (vX.Y.Z) must match this.
-set(PROJECT_VER "0.0.1")
+set(PROJECT_VER "0.1.0")
 
 # HomeKit (Apple Home): Espressif's open-source HomeKit SDK, pinned as a submodule.
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/third_party/esp-homekit-sdk/components/homekit")

@@ -91,7 +91,7 @@ This writes `dist/esp32s3-relay-6ch/` with `firmware.bin` (signed), `merged.bin`
 
 To try the installer, copy `installer/` and `dist/`'s contents into one folder and serve it from `localhost` (WebSerial needs HTTPS or localhost), in Chrome or Edge.
 
-To try online updates on the simulator, point it at the packaged manifest. It offers an update only if the manifest's version is newer than the simulator's 0.0.1:
+To try online updates on the simulator, point it at the packaged manifest. It offers an update only if the manifest's version is newer than the simulator's 0.0.1-sim:
 
 ```bash
 cd sim && npm start -- --update-manifest ../dist/esp32s3-relay-6ch/manifest.json
