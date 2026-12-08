@@ -59,6 +59,7 @@ Pages on a private repository needs a paid GitHub plan. The published site is pu
 Each step that publishes something or reaches a controller is done only after you've said yes.
 
 1. Bump `PROJECT_VER` in `CMakeLists.txt`. **This is the gate.** A push to `main` without a bump republishes the same version, which no controller will install.
+   Also set `CONFIG_DEVICE_SOFTWARE_VERSION_NUMBER` in `sdkconfig.defaults` to the same version as one number, major×10000 + minor×100 + patch (0.1.1 is 101). Matter reports it and Alexa shows it, and the build stops if the two differ. Change it in your local `sdkconfig` too, or delete `sdkconfig` so it is rebuilt.
 2. Run the checks:
 
    ```bash

@@ -32,6 +32,7 @@
 #include <esp_matter_providers.h>
 #include <platform/CommissionableDataProvider.h>
 #include <platform/ConnectivityManager.h>
+#include <platform/DeviceInstanceInfoProvider.h>
 #include <platform/PlatformManager.h>
 #include <setup_payload/ManualSetupPayloadGenerator.h>
 #include <setup_payload/QRCodeSetupPayloadGenerator.h>
@@ -112,6 +113,52 @@ private:
 };
 
 static IdentityCommissionableData s_commissionable;
+
+/* ---------- what the apps show about the device ---------- */
+
+/* Basic Information: the SDK's defaults are TEST_VENDOR, TEST_PRODUCT and TEST_SN.
+ * Report what HomeKit reports instead: maker, board, and the Wi-Fi MAC as the serial. */
+class DeviceInfo : public chip::DeviceLayer::DeviceInstanceInfoProvider {
+public:
+    CHIP_ERROR GetVendorName(char *buf, size_t size) override { return copy("RelayControl", buf, size); }
+    CHIP_ERROR GetVendorId(uint16_t &id) override
+    {
+        id = CONFIG_DEVICE_VENDOR_ID;
+        return CHIP_NO_ERROR;
+    }
+    CHIP_ERROR GetProductName(char *buf, size_t size) override { return copy("ESP32-S3-Relay-6CH", buf, size); }
+    CHIP_ERROR GetProductId(uint16_t &id) override
+    {
+        id = CONFIG_DEVICE_PRODUCT_ID;
+        return CHIP_NO_ERROR;
+    }
+    CHIP_ERROR GetPartNumber(char *, size_t) override { return CHIP_DEVICE_ERROR_CONFIG_NOT_FOUND; }
+    CHIP_ERROR GetProductURL(char *buf, size_t size) override
+    {
+        return copy("https://github.com/markab/RelayControl", buf, size);
+    }
+    CHIP_ERROR GetProductLabel(char *buf, size_t size) override { return copy("Garage door controller", buf, size); }
+    CHIP_ERROR GetSerialNumber(char *buf, size_t size) override { return copy(identity_get()->mac_str, buf, size); }
+    CHIP_ERROR GetManufacturingDate(uint16_t &, uint8_t &, uint8_t &) override
+    {
+        return CHIP_DEVICE_ERROR_CONFIG_NOT_FOUND;
+    }
+    CHIP_ERROR GetHardwareVersion(uint16_t &v) override
+    {
+        v = CONFIG_DEFAULT_DEVICE_HARDWARE_VERSION;
+        return CHIP_NO_ERROR;
+    }
+    CHIP_ERROR GetHardwareVersionString(char *buf, size_t size) override { return copy("ESP32-S3", buf, size); }
+    CHIP_ERROR GetRotatingDeviceIdUniqueId(chip::MutableByteSpan &) override { return CHIP_ERROR_NOT_IMPLEMENTED; }
+
+private:
+    static CHIP_ERROR copy(const char *v, char *buf, size_t size)
+    {
+        return strlcpy(buf, v, size) < size ? CHIP_NO_ERROR : CHIP_ERROR_BUFFER_TOO_SMALL;
+    }
+};
+
+static DeviceInfo s_device_info;
 
 /* ---------- state to attributes (Matter thread) ---------- */
 
@@ -440,6 +487,7 @@ esp_err_t matter_bridge_start(void)
     free(s);
 
     esp_matter::set_custom_commissionable_data_provider(&s_commissionable);
+    esp_matter::set_custom_device_instance_info_provider(&s_device_info);
     make_codes();
     esp_err_t err = esp_matter::start(on_event);
     if (err != ESP_OK) {
