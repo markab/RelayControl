@@ -35,6 +35,7 @@ static esp_timer_handle_t s_ap_timer, s_reconnect_timer;
 static bool s_services_started;
 static char s_host[33], s_instance[65];
 static bool s_delegate_added;
+static net_scan_hook_t s_scan_hook;
 static uint8_t s_fail_reason; /* why the last attempt to join failed; 0 once connected */
 
 /* What a failed join means, in the words the Wi-Fi tab shows. */
@@ -316,11 +317,19 @@ void net_get_status(net_status_t *out)
 
 /* Scans and returns the driver's records, strongest first (free them), or NULL with
  * *n = -1 if the radio couldn't scan. */
+void net_set_scan_hook(net_scan_hook_t hook)
+{
+    s_scan_hook = hook;
+}
+
 static wifi_ap_record_t *scan_records(int *n)
 {
     /* The driver refuses to scan while the station is trying to connect, which it
      * keeps doing for a saved network that isn't reachable: pause that meanwhile. */
     bool paused = false;
+    if (s_scan_hook) {
+        s_scan_hook(true);
+    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool connected = s_connected;
     xSemaphoreGive(s_lock);
@@ -344,6 +353,9 @@ static wifi_ap_record_t *scan_records(int *n)
             break;
         }
         vTaskDelay(pdMS_TO_TICKS(500));
+    }
+    if (s_scan_hook) {
+        s_scan_hook(false);
     }
     if (paused && net_provisioned()) {
         esp_timer_stop(s_reconnect_timer);
@@ -477,12 +489,17 @@ void net_print_wifi(void)
         printf("signal: %d dBm\n", st.rssi);
     }
     printf("setup network: %s\n", st.ap_active ? st.ap_ssid : "off");
+    wifi_country_t cc = {0};
+    if (esp_wifi_get_country(&cc) == ESP_OK) {
+        printf("country: %.2s, channels %u-%u\n", cc.cc, cc.schan, cc.schan + cc.nchan - 1);
+    }
     int n;
     wifi_ap_record_t *recs = scan_records(&n);
     if (!recs) {
         printf(n < 0 ? "scan failed: the radio is busy, try again\n" : "out of memory\n");
         return;
     }
+    printf("%d networks heard\n", n);
     printf("%-32s %5s %3s  %-9s %s\n", "network", "dBm", "ch", "security", "access point");
     for (int i = 0; i < n; i++) {
         const uint8_t *b = recs[i].bssid;

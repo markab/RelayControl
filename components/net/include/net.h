@@ -47,6 +47,10 @@ void net_get_status(net_status_t *out);
 /* Blocking scan (a few seconds). Strongest first, one entry per name. Returns the count. */
 /* Networks found, strongest first; -1 if the radio couldn't scan (try again). */
 int net_scan(net_ap_t *out, int max);
+/* Called with true before a scan and false after it. Matter registers one that stops
+ * its own reconnect attempts meanwhile, which otherwise cut the scan short. */
+typedef void (*net_scan_hook_t)(bool scanning);
+void net_set_scan_hook(net_scan_hook_t hook);
 /* USB console: the saved network, why it last failed, and everything a scan hears
  * (signal, channel, security, access point). */
 void net_print_wifi(void);

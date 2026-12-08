@@ -31,6 +31,7 @@
 #include <esp_matter.h>
 #include <esp_matter_providers.h>
 #include <platform/CommissionableDataProvider.h>
+#include <platform/ConnectivityManager.h>
 #include <platform/PlatformManager.h>
 #include <setup_payload/ManualSetupPayloadGenerator.h>
 #include <setup_payload/QRCodeSetupPayloadGenerator.h>
@@ -39,6 +40,7 @@
 #include "esp_log.h"
 #include "identity.h"
 #include "indicators.h"
+#include "net.h"
 #include "nvs.h"
 #include "settings.h"
 
@@ -342,6 +344,21 @@ static void make_codes(void)
     }
 }
 
+/* Matter keeps reconnecting a saved network that isn't reachable, and each attempt
+ * cuts a scan short. Hand the station to the application while net scans. */
+static void scan_hook(bool scanning)
+{
+    using namespace chip::DeviceLayer;
+    PlatformMgr().LockChipStack();
+    CHIP_ERROR err = ConnectivityMgr().SetWiFiStationMode(
+        scanning ? ConnectivityManager::kWiFiStationMode_ApplicationControlled
+                 : ConnectivityManager::kWiFiStationMode_Enabled);
+    PlatformMgr().UnlockChipStack();
+    if (err != CHIP_NO_ERROR) {
+        ESP_LOGW(TAG, "Wi-Fi station mode: %" CHIP_ERROR_FORMAT, err.Format());
+    }
+}
+
 esp_err_t matter_bridge_start(void)
 {
     rc_settings_t *s = (rc_settings_t *)malloc(sizeof(*s));
@@ -430,6 +447,7 @@ esp_err_t matter_bridge_start(void)
         return err;
     }
     s_running = true;
+    net_set_scan_hook(scan_hook);
     control_add_listener(on_change);
     on_change();
     ESP_LOGI(TAG, "Matter running: manual code %s", s_manual);
