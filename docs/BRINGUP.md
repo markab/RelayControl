@@ -296,6 +296,8 @@ Fill this in as you go. It decides what's fixed before the release.
 | Free heap / min: both apps paired (stage 8) | 153 / 130 KB after start-up, with Apple Home connected (ee39a46). Not yet measured with an update check, which took about 40 KB for its TLS connection at f73f2b5. The earlier 157 / 108 KB (f73f2b5) was taken with HomeKit not running: it failed to start once Matter was paired, fixed in ee39a46 |
 | Free heap / min: next morning | |
 | Alexa pairing with the test certificate | Pairs |
+| Alexa with the door as a Matter 1.5 Closure (garage door tag) | Pairs, but Alexa shows no door, only the other relays (2026-12-08, 781abe5). Alexa doesn't support Closure yet: keep Window Covering |
+| Alexa after a relay role change | Doesn't pick up the new endpoint, even with "discover devices": remove it in Alexa, restart the board, add it again |
 | What Alexa says when open is blocked | |
 | Updates and rollback (stage 9) | |
 | Anything else that went wrong | Home Wi‑Fi didn't join: its name ended in a space, which the page trimmed (fixed in 3a3f56a). Apple TV hub on another VLAN needed TCP 51826 allowed to the controller |
