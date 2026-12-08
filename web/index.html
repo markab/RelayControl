@@ -131,7 +131,8 @@
       <h2>Change network</h2>
       <div class="row"><button type="button" id="wifi-scan">Scan for networks</button></div>
       <ul class="pick-list" id="wifi-networks"></ul>
-      <label>Network name (SSID) <input name="ssid" maxlength="32" required autocomplete="off"></label>
+      <label>Network name (SSID) <input name="ssid" maxlength="32" required autocomplete="off">
+        <span class="hint" id="ssid-spaces" aria-live="polite"></span></label>
       <label>Password <input type="password" name="password" maxlength="64" autocomplete="new-password" placeholder="Leave blank to keep the saved one">
       </label>
       <button class="primary" type="submit">Save and reconnect</button>

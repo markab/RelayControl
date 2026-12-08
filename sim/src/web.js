@@ -263,6 +263,7 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
                 networks: [
                     { ssid: current, rssi: -58, secure: true },
                     { ssid: "HomeNetwork-IoT", rssi: -61, secure: true },
+                    { ssid: "Workshop IoT ", rssi: -72, secure: true }, // a name ending in a space
                     { ssid: "Neighbour 5G", rssi: -79, secure: true },
                     { ssid: "Café Guest", rssi: -86, secure: false },
                 ].filter((n, i, a) => a.findIndex(m => m.ssid === n.ssid) === i),

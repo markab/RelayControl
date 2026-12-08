@@ -438,16 +438,30 @@ $("#relays-form").addEventListener("submit", e => {
 });
 
 // ---------- wifi tab ----------
+// A network name can start or end with a space, which a person can't see but joining
+// needs. Show those spaces as ␣ and say so.
+const showSpaces = s => (s || "").replace(/^ +| +$/g, m => "␣".repeat(m.length));
+function edgeSpaces(s) {
+    const start = /^ /.test(s || ""), end = / $/.test(s || "");
+    return start && end ? "starts and ends with a space" : start ? "starts with a space" : end ? "ends with a space" : "";
+}
+function noteSsidSpaces() {
+    const v = $("#wifi-form").ssid.value, note = edgeSpaces(v);
+    $("#ssid-spaces").textContent = note ? `“${showSpaces(v)}” ${note}, shown as ␣.` : "";
+}
+$("#wifi-form").ssid.addEventListener("input", noteSsidSpaces);
+
 async function loadWifi() {
     const w = await api("wifi");
     facts($("#wifi-facts"), [
-        ["Network", w.ssid || "—"],
+        ["Network", w.ssid ? showSpaces(w.ssid) : "—"],
         ["Status", w.connected ? "Connected" : w.error ? `Not connected: ${w.error}` : "Not connected"],
         ["IP address", w.ip],
         ["Signal", signal(w.rssi)],
     ]);
     const wf = $("#wifi-form");
     if (!wf.ssid.value) wf.ssid.value = w.ssid || "";
+    noteSsidSpaces();
     const df = $("#device-form");
     df.name.value = w.name;
     df.hostname.value = w.hostname;
@@ -464,8 +478,8 @@ $("#wifi-scan").addEventListener("click", e =>
             const form = $("#wifi-form");
             $("#wifi-networks").replaceChildren(...(networks.length ? networks.map(n =>
                 el("li", {},
-                    el("button", { type: "button", class: "link", onclick: () => { form.ssid.value = n.ssid; form.password.focus(); } }, n.ssid),
-                    el("span", { class: "meta" }, `${n.secure ? "secured" : "open"} · ${n.rssi} dBm`))) :
+                    el("button", { type: "button", class: "link", onclick: () => { form.ssid.value = n.ssid; noteSsidSpaces(); form.password.focus(); } }, showSpaces(n.ssid)),
+                    el("span", { class: "meta" }, [edgeSpaces(n.ssid), n.secure ? "secured" : "open", `${n.rssi} dBm`].filter(Boolean).join(" · ")))) :
                 [el("li", { class: "muted" }, "No networks found.")]));
         } finally {
             e.target.textContent = "Scan for networks";
@@ -475,7 +489,8 @@ $("#wifi-scan").addEventListener("click", e =>
 $("#wifi-form").addEventListener("submit", e => {
     e.preventDefault();
     const f = e.target;
-    if (!confirm(`Switch the controller to “${f.ssid.value}”? This page will lose its connection while it reconnects.`)) return;
+    const spaces = edgeSpaces(f.ssid.value);
+    if (!confirm(`Switch the controller to “${showSpaces(f.ssid.value)}”${spaces ? ` (the name ${spaces})` : ""}? This page will lose its connection while it reconnects.`)) return;
     busy(f, async () => {
         const body = { ssid: f.ssid.value }; // untrimmed: a name can end in a space
         if (f.password.value) body.password = f.password.value;
