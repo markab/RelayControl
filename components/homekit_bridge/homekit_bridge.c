@@ -5,7 +5,9 @@
  *
  * The services are built from the relay roles at start-up; a role change restarts the
  * controller (web_api.c), and the configuration number is bumped here when the set
- * changed, so Apple Home reloads it.
+ * changed, so Apple Home reloads it. Renames restart too (the SDK has no lock to change a
+ * name while it runs), and count as a change here. Apple Home keeps names set in the Home
+ * app itself.
  */
 #include "homekit_bridge.h"
 
@@ -148,11 +150,11 @@ static int identify(hap_acc_t *ha)
     return HAP_SUCCESS;
 }
 
-/* Bump the configuration number when the set of services differs from last start. */
-static bool services_changed(const rc_relays_t *r)
+/* Bump the configuration number when the services or their names differ from last start. */
+static bool services_changed(const rc_settings_t *s)
 {
-    char sig[64], old[64] = "";
-    settings_exposed_signature(r, sig, sizeof(sig));
+    char sig[RC_EXPOSED_NAMES_LEN], old[RC_EXPOSED_NAMES_LEN] = "";
+    settings_exposed_names(s, sig, sizeof(sig));
     nvs_handle_t h;
     if (nvs_open("rc_hk", NVS_READWRITE, &h) != ESP_OK) {
         return false;
@@ -244,8 +246,8 @@ esp_err_t homekit_bridge_start(void)
         }
         bool on = i < c.relay_count && c.relay_on[i];
         hap_serv_t *sv = r == RC_ROLE_LIGHT ? hap_serv_lightbulb_create(on) : hap_serv_switch_create(on);
-        char *svc_name = strdup(s->relays.ch[i].name[0] ? s->relays.ch[i].name : "Relay");
-        hap_serv_add_char(sv, hap_char_name_create(svc_name));
+        /* the SDK copies the string */
+        hap_serv_add_char(sv, hap_char_name_create(s->relays.ch[i].name[0] ? s->relays.ch[i].name : "Relay"));
         hap_serv_set_priv(sv, (void *)(intptr_t)i);
         hap_serv_set_write_cb(sv, output_write);
         if (!door && i == 0) {
@@ -265,7 +267,7 @@ esp_err_t homekit_bridge_start(void)
         free(uri);
     }
 
-    bool changed = services_changed(&s->relays);
+    bool changed = services_changed(s);
     free(s);
     if (hap_start() != HAP_SUCCESS) {
         ESP_LOGE(TAG, "HAP didn't start");

@@ -102,6 +102,21 @@ void settings_exposed_signature(const rc_relays_t *r, char *out, size_t len)
     }
 }
 
+void settings_exposed_names(const rc_settings_t *s, char *out, size_t len)
+{
+    settings_exposed_signature(&s->relays, out, len);
+    size_t n = strlen(out);
+    if (n < len) {
+        n += snprintf(out + n, len - n, "|%s", s->name);
+    }
+    for (int i = 0; i < RC_CHANNELS && n < len; i++) {
+        rc_role_t role = s->relays.ch[i].role;
+        if (role == RC_ROLE_MOMENTARY || role == RC_ROLE_SWITCH || role == RC_ROLE_LIGHT) {
+            n += snprintf(out + n, len - n, "|%d=%s", i + 1, s->relays.ch[i].name);
+        }
+    }
+}
+
 bool settings_valid_hostname(const char *h)
 {
     size_t n = h ? strlen(h) : 0;

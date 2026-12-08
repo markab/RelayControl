@@ -106,6 +106,10 @@ bool settings_door_enabled(const rc_relays_t *r);
 int settings_door_channel(const rc_relays_t *r, rc_role_t which); /* 0-based, or -1 */
 /* A string naming the devices Apple Home and Alexa see; if it changes they may need re-pairing. */
 void settings_exposed_signature(const rc_relays_t *r, char *out, size_t len);
+/* The signature plus the names those devices carry: if it changes, the bridges must restart
+ * to show the new names (no re-pairing). */
+#define RC_EXPOSED_NAMES_LEN 320
+void settings_exposed_names(const rc_settings_t *s, char *out, size_t len);
 
 /* docs/API.md "Relay roles": JSON in and out, with its validation. On failure, err gets
  * a message for the person and false is returned. */

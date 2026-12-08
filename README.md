@@ -57,7 +57,7 @@ To add it: in the Home app, **Add Accessory**, then scan the HomeKit QR code on 
 
 Alexa has no Matter garage door type, so the door appears as an **open/close cover** (Matter Window Covering): "Alexa, open the garage door" and "Alexa, close the garage door" work, as do routines.
 
-Alexa doesn't ask for a voice PIN for covers. Anyone within earshot of an Echo could say "open". If that matters to you, switch off **Allow open from Alexa** on the controller's Alexa tab: Alexa can then close the door but not open it.
+Alexa doesn't ask for a voice PIN for covers. Anyone within earshot of an Echo could say "open". If that matters to you, switch off **Allow open from Alexa** on the controller's Alexa tab: Alexa can then close the door but not open it, and tells you an open didn't work.
 
 To add it: in the Alexa app, **Devices → + → Add Device → Matter**, and scan the Matter QR code on the controller's **Alexa / Matter** tab. One controller can be added to Alexa and Google Home at the same time.
 
@@ -122,7 +122,7 @@ Each controller has its own identity, from its chip's MAC address:
 
 ## Updates
 
-New versions are published on this repository's [Pages site](https://markab.github.io/RelayControl/). On a controller's **Firmware** tab, **Check for update** shows whether a newer version exists, with a link to what's new. Nothing installs until you press **Install** and confirm.
+New versions are published on this repository's [Pages site](https://markab.github.io/RelayControl/). On a controller's **Firmware** tab, **Check for update** shows whether a newer version exists, with a link to what's new. Nothing installs until you press **Install** and confirm. The door keeps working while it downloads; the controller restarts once the update is written.
 
 Every image is signed. A controller only installs one signed with the same key as the firmware it's running, checks the download first, and goes back to the previous version by itself if the new one fails to start properly.
 
@@ -132,7 +132,7 @@ Until the first release is published, **Check for update** says there isn't one 
 
 - **No default password.** The first visit to the web page must set one, and only from the controller's own setup network, so nobody else on your home network can claim it first. It's stored as a salted PBKDF2 hash.
 - **Sessions** use a cookie that scripts can't read and other sites can't send. Every change also needs a per-session token, so another web page can't act on your behalf.
-- **Wrong passwords** lock login out after 5 attempts, for 30 seconds at first, doubling up to 15 minutes.
+- **Wrong passwords** lock login out after 5 attempts from the same device, for 30 seconds at first, doubling up to 15 minutes. Other devices can still log in.
 - **Firmware** must be signed with the project's key ([docs/RELEASING.md](docs/RELEASING.md)).
 - **HomeKit and Matter** pair with a per-controller secret and encrypt all their traffic.
 - The **setup network** only runs when the controller isn't set up, or after a 5-second BOOT press, and closes after 15 minutes.

@@ -18,6 +18,7 @@ static const char *TAG = "web";
 #define FREE_FAILURES 5
 #define LOCK_BASE_US (30LL * 1000000)
 #define LOCK_MAX_US (15LL * 60 * 1000000)
+#define MAX_CLIENTS 8
 
 typedef struct {
     bool used;
@@ -26,9 +27,17 @@ typedef struct {
     int64_t last;
 } session_t;
 
+/* Login failures are counted per client address, so a wrong guess from one device
+ * doesn't lock the owner out on another. */
+typedef struct {
+    uint32_t addr; /* IPv4, network order; 0 for a client without one */
+    int failures;
+    int64_t locked_until;
+    int64_t last;
+} client_t;
+
 static session_t s_sessions[MAX_SESSIONS];
-static int s_failures;
-static int64_t s_locked_until;
+static client_t s_clients[MAX_CLIENTS];
 
 static int64_t now(void)
 {
@@ -171,29 +180,54 @@ void web_session_drop_all_except(int keep)
     }
 }
 
-int web_login_retry_after(void)
+static client_t *client_find(uint32_t addr)
 {
-    int64_t wait = s_locked_until - now();
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        if (s_clients[i].failures && s_clients[i].addr == addr) {
+            return &s_clients[i];
+        }
+    }
+    return NULL;
+}
+
+int web_login_retry_after(uint32_t addr)
+{
+    client_t *c = client_find(addr);
+    int64_t wait = c ? c->locked_until - now() : 0;
     return wait > 0 ? (int)((wait + 999999) / 1000000) : 0;
 }
 
-void web_login_failed(void)
+void web_login_failed(uint32_t addr)
 {
-    s_failures++;
-    if (s_failures >= FREE_FAILURES) {
-        int shift = s_failures - FREE_FAILURES;
+    client_t *c = client_find(addr);
+    if (!c) { /* a free slot, else the one that failed longest ago */
+        c = &s_clients[0];
+        for (int i = 0; i < MAX_CLIENTS && c->failures; i++) {
+            if (!s_clients[i].failures || s_clients[i].last < c->last) {
+                c = &s_clients[i];
+            }
+        }
+        memset(c, 0, sizeof(*c));
+        c->addr = addr;
+    }
+    c->failures++;
+    c->last = now();
+    if (c->failures >= FREE_FAILURES) {
+        int shift = c->failures - FREE_FAILURES;
         int64_t us = shift >= 5 ? LOCK_MAX_US : LOCK_BASE_US << shift;
         if (us > LOCK_MAX_US) {
             us = LOCK_MAX_US;
         }
-        s_locked_until = now() + us;
+        c->locked_until = c->last + us;
     }
 }
 
-void web_login_succeeded(void)
+void web_login_succeeded(uint32_t addr)
 {
-    s_failures = 0;
-    s_locked_until = 0;
+    client_t *c = client_find(addr);
+    if (c) {
+        memset(c, 0, sizeof(*c));
+    }
 }
 
 bool web_csrf_ok(int slot, const char *header)

@@ -40,11 +40,25 @@ typedef struct {
     char notes_url[200]; /* "" if none */
 } updater_check_t;
 
-/* Both block while they talk to the update site (in a task of their own: TLS needs the
- * stack). updater_install installs only `version`, and only if it's still the one the
- * manifest offers and newer than the running firmware. */
+/* Blocks while it reads the manifest (in a task of its own: TLS needs the stack). */
 int updater_check(updater_check_t *out, char *err);
-int updater_install(const char *version, char *installed, size_t installed_len, char *err);
+
+/* Online install, in the background. Checks the manifest first (blocking): it must still
+ * offer `version`, newer than the running firmware. Then returns 202 and downloads,
+ * checks and writes the image in a task of its own; follow it with
+ * updater_install_progress. `done` runs in that task once the image is set to boot.
+ * 409 while an install (online or uploaded) is running. */
+int updater_install_start(const char *version, void (*done)(void), char *err);
+
+enum { UPDATER_IDLE = 0, UPDATER_INSTALLING, UPDATER_INSTALLED, UPDATER_FAILED };
+typedef struct {
+    int state;
+    char version[32];
+    uint32_t received, total;
+    int status; /* HTTP status of a finished install */
+    char err[UPDATER_ERR_LEN];
+} updater_progress_t;
+void updater_install_progress(updater_progress_t *out);
 
 /* Dotted versions compared as numbers ("0.10.0" is newer than "0.9.0"); a suffix after
  * '-' is ignored. */

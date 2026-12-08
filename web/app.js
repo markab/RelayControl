@@ -424,7 +424,9 @@ $("#relays-form").addEventListener("submit", e => {
     busy(f, async () => {
         const r = await api("relays/config", body);
         if (r.reboot) {
-            toast("Saved. The controller restarts to update Apple Home and Alexa: remove and re-add it there if they don't update.");
+            toast(r.repair_hint
+                ? "Saved. The controller restarts to update Apple Home and Alexa: remove and re-add it there if they don't update."
+                : "Saved. The controller restarts to pass the new names to Apple Home. Names you set in the Home app stay.");
             waitForRestart();
             return;
         }
@@ -624,13 +626,42 @@ $("#fw-check").addEventListener("click", e =>
 
 $("#fw-update").addEventListener("click", e => {
     const v = e.target.dataset.version;
-    if (!confirm(`Install version ${v}? The controller downloads it, checks it's a signed RelayControl release, then restarts. The door can't be used for about a minute.`)) return;
+    if (!confirm(`Install version ${v}? The controller downloads it and checks it's a signed RelayControl release; the door keeps working meanwhile. Then it restarts, and the door can't be used for about a minute.`)) return;
+    const out = $("#fw-check-result");
+    const prog = $("#fw-update-progress");
     busy(e.target, async () => {
-        const r = await api("update/install", { version: v });
+        await api("update/install", { version: v });
         e.target.hidden = true;
-        $("#fw-check-result").textContent = "";
-        toast(`Installed ${r.version}. Restarting…`);
-        waitForRestart();
+        out.textContent = `Downloading ${v}…`;
+        prog.value = 0;
+        prog.hidden = false;
+        try {
+            for (let misses = 0; ;) {
+                await new Promise(res => setTimeout(res, 1000));
+                let st;
+                try {
+                    st = await api("update/status");
+                    misses = 0;
+                } catch (err) {
+                    if (err.status === 401) throw err;
+                    if (++misses < 10) continue; // a dropped poll: try again
+                    out.textContent = "";
+                    return waitForRestart(); // gone quiet: most likely restarting
+                }
+                if (st.total) prog.value = (st.received / st.total) * 100;
+                if (st.state === "installed") {
+                    out.textContent = "";
+                    toast(`Installed ${st.version}. Restarting…`);
+                    return waitForRestart();
+                }
+                if (st.state !== "installing") {
+                    out.textContent = "";
+                    throw new ApiError(st.status || 502, { error: st.error || "The install stopped. Check again." });
+                }
+            }
+        } finally {
+            prog.hidden = true;
+        }
     });
 });
 

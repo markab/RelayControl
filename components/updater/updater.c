@@ -35,6 +35,19 @@ struct updater {
     char version[32];
 };
 
+/* One install at a time: an upload and an online update would write the same slot. */
+static portMUX_TYPE s_mux = portMUX_INITIALIZER_UNLOCKED;
+static bool s_slot_busy;
+static bool s_install_running;
+static updater_progress_t s_prog;
+
+static void slot_release(void)
+{
+    taskENTER_CRITICAL(&s_mux);
+    s_slot_busy = false;
+    taskEXIT_CRITICAL(&s_mux);
+}
+
 static int fail(char *err, int status, const char *fmt, ...)
 {
     va_list ap;
@@ -66,8 +79,16 @@ int updater_begin(updater_t **out, size_t total, char *err)
     if (total > part->size) {
         return fail(err, 413, "The image is bigger than the firmware slot (%u KB)", (unsigned)(part->size / 1024));
     }
+    taskENTER_CRITICAL(&s_mux);
+    bool busy = s_slot_busy;
+    s_slot_busy = true;
+    taskEXIT_CRITICAL(&s_mux);
+    if (busy) {
+        return fail(err, 409, "Another firmware install is running");
+    }
     updater_t *u = calloc(1, sizeof(*u));
     if (!u) {
+        slot_release();
         return fail(err, 500, "Out of memory");
     }
     u->part = part;
@@ -147,6 +168,7 @@ void updater_abort(updater_t *u)
         esp_ota_abort(u->ota);
     }
     free(u);
+    slot_release();
 }
 
 int updater_finish(updater_t *u, char *version, size_t version_len, char *err)
@@ -170,6 +192,7 @@ int updater_finish(updater_t *u, char *version, size_t version_len, char *err)
         strlcpy(version, u->version, version_len);
     }
     free(u);
+    slot_release();
     return st;
 }
 
@@ -419,40 +442,44 @@ int updater_check(updater_check_t *out, char *err)
     return run_job(do_check, &a, err);
 }
 
-/* ---------- install ---------- */
+/* ---------- install (in the background) ---------- */
 
-typedef struct {
-    const char *version;
-    char *installed;
-    size_t installed_len;
-    char *err;
-} install_args_t;
-
-static int do_install(void *p)
+static void set_progress(int state, int status, const char *err)
 {
-    install_args_t *a = p;
-    char *err = a->err;
+    taskENTER_CRITICAL(&s_mux);
+    s_prog.state = state;
+    s_prog.status = status;
+    strlcpy(s_prog.err, err ? err : "", sizeof(s_prog.err));
+    taskEXIT_CRITICAL(&s_mux);
+}
+
+/* The manifest still offers `version`, newer than this firmware, and it fits. */
+static int prepare(manifest_t *m, const char *version, char *err)
+{
     const char *running = esp_app_get_description()->version;
-    manifest_t m;
-    int st = read_manifest(&m, err);
+    int st = read_manifest(m, err);
     if (st != 200) {
         return st;
     }
-    if (strcmp(m.version, a->version) != 0) {
-        return fail(err, 409, "The available version is now %s. Check again.", m.version);
+    if (strcmp(m->version, version) != 0) {
+        return fail(err, 409, "The available version is now %s. Check again.", m->version);
     }
-    if (!updater_is_newer(m.version, running)) {
+    if (!updater_is_newer(m->version, running)) {
         return fail(err, 409, "Already up to date (%s)", running);
     }
-    if (m.size > updater_max_size()) {
+    if (m->size > updater_max_size()) {
         return fail(err, 502, "The update is too big for this controller");
     }
+    return 200;
+}
 
+static int download(const manifest_t *m, char *err)
+{
     /* The firmware sits beside the manifest. */
     const char *base = CONFIG_RC_UPDATE_MANIFEST_URL;
     const char *slash = strrchr(base, '/');
     size_t blen = slash ? (size_t)(slash - base + 1) : strlen(base);
-    char *url = malloc(blen + strlen(m.path) + 1);
+    char *url = malloc(blen + strlen(m->path) + 1);
     uint8_t *buf = malloc(CHUNK);
     if (!url || !buf) {
         free(url);
@@ -460,7 +487,7 @@ static int do_install(void *p)
         return fail(err, 500, "Out of memory");
     }
     memcpy(url, base, blen);
-    strcpy(url + blen, m.path);
+    strcpy(url + blen, m->path);
     ESP_LOGI(TAG, "downloading %s", url);
 
     esp_http_client_handle_t c = http_new(url);
@@ -468,12 +495,12 @@ static int do_install(void *p)
     psa_hash_operation_t h = PSA_HASH_OPERATION_INIT;
     int64_t len = 0;
     size_t got = 0;
-    st = c ? http_open(c, "firmware", &len, err) : fail(err, 500, "Out of memory");
-    if (st == 200 && len > 0 && (uint64_t)len != m.size) {
+    int st = c ? http_open(c, "firmware", &len, err) : fail(err, 500, "Out of memory");
+    if (st == 200 && len > 0 && (uint64_t)len != m->size) {
         st = fail(err, 502, "The download is the wrong size. Nothing was installed.");
     }
     if (st == 200) {
-        st = updater_begin(&u, m.size, err);
+        st = updater_begin(&u, m->size, err);
     }
     if (st == 200 && psa_hash_setup(&h, PSA_ALG_SHA_256) != PSA_SUCCESS) {
         st = fail(err, 500, "Couldn't start the checksum");
@@ -487,11 +514,12 @@ static int do_install(void *p)
         if (n == 0) {
             break;
         }
-        if (got + n > m.size) {
+        if (got + n > m->size) {
             st = fail(err, 502, "The download was damaged (size or checksum wrong). Nothing was installed.");
             break;
         }
         got += n;
+        s_prog.received = got;
         psa_hash_update(&h, buf, n);
         st = updater_write(u, buf, n, err);
         if (st != 200) {
@@ -500,13 +528,13 @@ static int do_install(void *p)
     }
     uint8_t digest[32];
     size_t dlen = 0;
-    if (st == 200 && (psa_hash_finish(&h, digest, sizeof(digest), &dlen) != PSA_SUCCESS || got != m.size ||
-                      memcmp(digest, m.sha256, 32) != 0)) {
+    if (st == 200 && (psa_hash_finish(&h, digest, sizeof(digest), &dlen) != PSA_SUCCESS || got != m->size ||
+                      memcmp(digest, m->sha256, 32) != 0)) {
         st = fail(err, 502, "The download was damaged (size or checksum wrong). Nothing was installed.");
     }
     psa_hash_abort(&h);
-    if (st == 200 && strcmp(u->version, m.version) != 0) {
-        st = fail(err, 502, "The image reports %s, not %s. Nothing was installed.", u->version, m.version);
+    if (st == 200 && strcmp(u->version, m->version) != 0) {
+        st = fail(err, 502, "The image reports %s, not %s. Nothing was installed.", u->version, m->version);
     }
     if (c) {
         esp_http_client_cleanup(c);
@@ -517,15 +545,84 @@ static int do_install(void *p)
         updater_abort(u);
         return st;
     }
-    st = updater_finish(u, a->installed, a->installed_len, err);
+    char installed[32];
+    st = updater_finish(u, installed, sizeof(installed), err);
     return st == 200 ? 200 : 502;
 }
 
-int updater_install(const char *version, char *installed, size_t installed_len, char *err)
+typedef struct {
+    char version[32];
+    void (*done)(void);
+    char *err; /* the caller's, until it is woken */
+    int result;
+    TaskHandle_t caller;
+} start_t;
+
+static void install_task(void *p)
+{
+    start_t *s = p;
+    manifest_t m;
+    int st = prepare(&m, s->version, s->err);
+    if (st != 200) {
+        s->result = st;
+        xTaskNotifyGive(s->caller);
+        vTaskDelete(NULL);
+        return;
+    }
+    void (*done)(void) = s->done;
+    taskENTER_CRITICAL(&s_mux);
+    memset(&s_prog, 0, sizeof(s_prog));
+    s_prog.state = UPDATER_INSTALLING;
+    strlcpy(s_prog.version, m.version, sizeof(s_prog.version));
+    s_prog.total = m.size;
+    taskEXIT_CRITICAL(&s_mux);
+    s->result = 202;
+    xTaskNotifyGive(s->caller); /* s is gone from here on */
+
+    char err[UPDATER_ERR_LEN] = "";
+    st = download(&m, err);
+    set_progress(st == 200 ? UPDATER_INSTALLED : UPDATER_FAILED, st, st == 200 ? NULL : err);
+    taskENTER_CRITICAL(&s_mux);
+    s_install_running = false;
+    taskEXIT_CRITICAL(&s_mux);
+    if (st == 200 && done) {
+        done();
+    }
+    vTaskDelete(NULL);
+}
+
+int updater_install_start(const char *version, void (*done)(void), char *err)
 {
     if (CONFIG_RC_UPDATE_MANIFEST_URL[0] == '\0') {
         return fail(err, 409, "Online updates aren't set up");
     }
-    install_args_t a = {version, installed, installed_len, err};
-    return run_job(do_install, &a, err);
+    taskENTER_CRITICAL(&s_mux);
+    bool busy = s_install_running || s_slot_busy || s_prog.state == UPDATER_INSTALLED;
+    if (!busy) {
+        s_install_running = true;
+    }
+    taskEXIT_CRITICAL(&s_mux);
+    if (busy) {
+        return fail(err, 409, "A firmware install is already running or waiting for the restart");
+    }
+    start_t s = {.done = done, .err = err, .caller = xTaskGetCurrentTaskHandle()};
+    strlcpy(s.version, version, sizeof(s.version));
+    if (xTaskCreate(install_task, "rc_update", 8192, &s, 5, NULL) != pdPASS) {
+        s.result = fail(err, 500, "Out of memory");
+    } else {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    }
+    if (s.result != 202) {
+        taskENTER_CRITICAL(&s_mux);
+        s_install_running = false;
+        taskEXIT_CRITICAL(&s_mux);
+    }
+    return s.result;
+}
+
+void updater_install_progress(updater_progress_t *out)
+{
+    taskENTER_CRITICAL(&s_mux);
+    *out = s_prog;
+    taskEXIT_CRITICAL(&s_mux);
 }

@@ -117,9 +117,18 @@ async function readManifest(manifest) {
     return m;
 }
 
+// A route's reply with a status other than 200.
+class Reply {
+    constructor(status, body) {
+        this.status = status;
+        this.body = body;
+    }
+}
+
 export function startWeb({ port, webRoot, settings, door, relays, homekit, matter, identify, version, updateManifest, lanAddresses, log }) {
     const sessions = new Sessions();
     const started = Date.now();
+    let install = { state: "idle" }; // the online install, as GET update/status reports it
     const hostname = () => settings.data.hostname;
     const doorEnabled = () => settings.data.relays.channels.some(c => c.role === "door_open");
     const ip = () => lanAddresses()[0] ?? "127.0.0.1";
@@ -167,17 +176,18 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
 
         "POST login": ({ body, res, req }) => {
             if (!settings.data.admin) throw new HttpError(409, "Not set up yet");
-            const wait = sessions.retryAfter();
+            const client = req.socket.remoteAddress;
+            const wait = sessions.retryAfter(client);
             if (wait) throw new HttpError(429, "Too many attempts", { retry_after_s: wait });
             if (!checkPassword(body.password, settings.data.admin)) {
-                sessions.loginFailed();
-                log(`web: failed login from ${req.socket.remoteAddress}`);
-                const after = sessions.retryAfter();
+                sessions.loginFailed(client);
+                log(`web: failed login from ${client}`);
+                const after = sessions.retryAfter(client);
                 if (after) throw new HttpError(429, "Too many attempts", { retry_after_s: after });
                 throw new HttpError(401, "Wrong password");
             }
-            sessions.loginSucceeded();
-            log(`web: login from ${req.socket.remoteAddress}`);
+            sessions.loginSucceeded(client);
+            log(`web: login from ${client}`);
             return newSession(res);
         },
 
@@ -187,14 +197,15 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
             return {};
         },
 
-        "POST password": ({ body, token }) => {
-            const wait = sessions.retryAfter();
+        "POST password": ({ body, token, req }) => {
+            const client = req.socket.remoteAddress;
+            const wait = sessions.retryAfter(client);
             if (wait) throw new HttpError(429, "Too many attempts", { retry_after_s: wait });
             if (!checkPassword(body.current, settings.data.admin)) {
-                sessions.loginFailed();
+                sessions.loginFailed(client);
                 throw new HttpError(400, "The current password is wrong");
             }
-            sessions.loginSucceeded();
+            sessions.loginSucceeded(client);
             if (!validPassword(body.new)) throw new HttpError(400, "Use 8 to 64 characters");
             settings.data.admin = hashPassword(body.new);
             settings.save();
@@ -357,23 +368,31 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         },
 
         // The page sends the version the person confirmed, so a release published in between is never
-        // installed unseen. The firmware downloads with esp_https_ota, which also verifies the signature.
+        // installed unseen. The manifest is checked before the reply (409s); the download runs in the
+        // background, as on the controller, and GET update/status follows it.
         "POST update/install": async ({ body }) => {
             if (!updateManifest) throw new HttpError(409, "Online updates aren't set up");
             if (typeof body.version !== "string") throw new HttpError(400, "Say which version to install");
+            if (install.state === "installing" || install.state === "installed") {
+                throw new HttpError(409, "A firmware install is already running or waiting for the restart");
+            }
             const m = await readManifest(updateManifest);
             if (m.version !== body.version) throw new HttpError(409, `The available version is now ${m.version}. Check again.`);
             if (!isNewer(m.version, version)) throw new HttpError(409, `Already up to date (${version})`);
             if (m.ota.size > FIRMWARE_MAX) throw new HttpError(502, "The update is too big for this controller");
-            const buf = await fetchUpdateFile(updateManifest, m.ota.path);
-            const sha = createHash("sha256").update(buf).digest("hex");
-            if (buf.length !== m.ota.size || sha !== m.ota.sha256) throw new HttpError(502, "The download was damaged (size or checksum wrong). Nothing was installed.");
-            const img = inspectImage(buf);
-            if (img.version !== m.version) throw new HttpError(502, `The image reports ${img.version}, not ${m.version}. Nothing was installed.`);
-            log(`web: update ${m.version} downloaded (${buf.length} bytes, sha256 ok). ` +
-                "Simulated: the signature isn't checked and nothing is installed");
-            simulateRestart();
-            return { version: m.version, reboot: true };
+            install = { state: "installing", version: m.version, received: 0, total: m.ota.size };
+            runInstall(m);
+            return new Reply(202, { installing: true, version: m.version });
+        },
+
+        "GET update/status": () => {
+            const { state, version: v, received, total, status, error } = install;
+            if (state === "idle") return { state };
+            return {
+                state, version: v, received, total,
+                ...(state === "installed" ? { reboot: true } : {}),
+                ...(state === "failed" ? { status, error } : {}),
+            };
         },
 
         "POST reboot": () => {
@@ -400,12 +419,32 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
     }
 
     // A restart loses every session (they live in RAM on the board) and stops the relays.
-    function simulateRestart() {
+    function simulateRestart(delayMs = 500) {
         log("web: restarting (simulated: sessions dropped, relays off)");
         setTimeout(() => {
             sessions.clear();
             relays.allOff();
-        }, 500).unref();
+            install = { state: "idle" };
+        }, delayMs).unref();
+    }
+
+    // The download half of POST update/install, after the reply.
+    async function runInstall(m) {
+        try {
+            const buf = await fetchUpdateFile(updateManifest, m.ota.path);
+            install.received = buf.length;
+            const sha = createHash("sha256").update(buf).digest("hex");
+            if (buf.length !== m.ota.size || sha !== m.ota.sha256) throw new HttpError(502, "The download was damaged (size or checksum wrong). Nothing was installed.");
+            const img = inspectImage(buf);
+            if (img.version !== m.version) throw new HttpError(502, `The image reports ${img.version}, not ${m.version}. Nothing was installed.`);
+            log(`web: update ${m.version} downloaded (${buf.length} bytes, sha256 ok). ` +
+                "Simulated: the signature isn't checked and nothing is installed");
+            install.state = "installed";
+            simulateRestart(3000);
+        } catch (e) {
+            install = { ...install, state: "failed", status: e.status ?? 502, error: e.message };
+            log(`web: update failed: ${e.message}`);
+        }
     }
 
     async function handle(req, res) {
@@ -455,7 +494,9 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
                     if (typeof body !== "object" || body === null || Array.isArray(body)) throw new HttpError(400, "Expected a JSON object");
                 }
             }
-            send(200, await route({ req, res, body, raw, session, token }));
+            const out = await route({ req, res, body, raw, session, token });
+            if (out instanceof Reply) send(out.status, out.body);
+            else send(200, out);
         } catch (e) {
             if (e instanceof HttpError) return send(e.status, { error: e.message, ...e.extra });
             if (e instanceof ValidationError) return send(400, { error: e.message });

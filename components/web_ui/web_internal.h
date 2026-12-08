@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "cJSON.h"
 #include "esp_http_server.h"
@@ -25,6 +26,10 @@ typedef cJSON *(*web_route_fn)(web_req_t *r);
 /* Sets the error reply and returns NULL. */
 cJSON *web_fail(web_req_t *r, int status, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 void web_peer(httpd_req_t *req, char *out, size_t len);
+/* Relays off, then a restart after delay_ms (erasing all settings first if asked). */
+void web_restart_soon(bool factory_reset, uint32_t delay_ms);
+/* The client's IPv4 address in network order, or 0 if it has none. */
+uint32_t web_peer_ipv4(httpd_req_t *req);
 
 /* web_auth.c */
 void web_auth_init(void);
@@ -36,9 +41,10 @@ int web_session_find(const char *token);
 const char *web_session_csrf(int slot);
 void web_session_drop(int slot);
 void web_session_drop_all_except(int slot);
-int web_login_retry_after(void);
-void web_login_failed(void);
-void web_login_succeeded(void);
+/* Login throttling per client: addr is the IPv4 address in network order (web_peer_ipv4). */
+int web_login_retry_after(uint32_t addr);
+void web_login_failed(uint32_t addr);
+void web_login_succeeded(uint32_t addr);
 bool web_csrf_ok(int slot, const char *header);
 
 /* web_qr.c: {"size", "rows"} for the page's QR drawing, or NULL. */
@@ -64,5 +70,6 @@ cJSON *api_firmware_get(web_req_t *r);
 cJSON *api_firmware_upload(web_req_t *r);
 cJSON *api_update_check(web_req_t *r);
 cJSON *api_update_install(web_req_t *r);
+cJSON *api_update_status(web_req_t *r);
 cJSON *api_reboot(web_req_t *r);
 cJSON *api_factory_reset(web_req_t *r);

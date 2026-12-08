@@ -17,6 +17,16 @@ const here = dirname(fileURLToPath(import.meta.url));
 let proc, stateDir, updDir;
 let cookie = "", csrf = "";
 
+// Polls GET update/status until the background install finishes.
+async function installDone() {
+    for (let i = 0; i < 50; i++) {
+        const st = (await call("/api/update/status")).json;
+        if (st.state !== "installing") return st;
+        await new Promise(res => setTimeout(res, 50));
+    }
+    throw new Error("install didn't finish");
+}
+
 async function call(path, { body, method, headers = {}, auth = true, raw, type } = {}) {
     method ??= body === undefined && raw === undefined ? "GET" : "POST";
     const h = { ...headers };
@@ -233,10 +243,14 @@ test("online update: check, guards, install", async () => {
     publish("0.2.0", { board: "some-other-board" });
     assert.match((await call("/api/update/check")).json.error, /some-other-board/);
 
+    assert.deepEqual((await call("/api/update/status")).json, { state: "idle" });
     publish("0.2.0", { image: fakeImage("0.2.1") }); // doesn't match the manifest's checksum
     let r = await call("/api/update/install", { body: { version: "0.2.0" } });
-    assert.equal(r.status, 502);
-    assert.match(r.json.error, /damaged/);
+    assert.equal(r.status, 202);
+    let st = await installDone();
+    assert.equal(st.state, "failed");
+    assert.equal(st.status, 502);
+    assert.match(st.error, /damaged/);
 
     publish("0.0.1");
     assert.equal((await call("/api/update/check")).json.available, false);
@@ -244,9 +258,14 @@ test("online update: check, guards, install", async () => {
 
     publish("0.2.0");
     r = await call("/api/update/install", { body: { version: "0.2.0" } });
-    assert.equal(r.status, 200);
-    assert.deepEqual(r.json, { version: "0.2.0", reboot: true });
-    await new Promise(res => setTimeout(res, 700)); // simulated restart drops sessions
+    assert.equal(r.status, 202);
+    assert.deepEqual(r.json, { installing: true, version: "0.2.0" });
+    st = await installDone();
+    assert.equal(st.state, "installed");
+    assert.equal(st.reboot, true);
+    // One install at a time, until the restart.
+    assert.equal((await call("/api/update/install", { body: { version: "0.2.0" } })).status, 409);
+    await new Promise(res => setTimeout(res, 3300)); // simulated restart drops sessions
     assert.equal((await call("/api/status")).status, 401);
 });
 

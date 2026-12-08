@@ -105,34 +105,32 @@ void web_peer(httpd_req_t *req, char *out, size_t len)
 #endif
 }
 
-/* The client's IPv4 address (network byte order), also when it reaches an IPv6 socket. */
-static bool peer_ipv4(httpd_req_t *req, uint32_t *out)
+uint32_t web_peer_ipv4(httpd_req_t *req)
 {
     struct sockaddr_storage a;
     socklen_t al = sizeof(a);
     if (getpeername(httpd_req_to_sockfd(req), (struct sockaddr *)&a, &al) != 0) {
-        return false;
+        return 0;
     }
     if (a.ss_family == AF_INET) {
-        *out = ((struct sockaddr_in *)&a)->sin_addr.s_addr;
-        return true;
+        return ((struct sockaddr_in *)&a)->sin_addr.s_addr;
     }
 #if CONFIG_LWIP_IPV6
     if (a.ss_family == AF_INET6) {
         struct sockaddr_in6 *a6 = (struct sockaddr_in6 *)&a;
         if (IN6_IS_ADDR_V4MAPPED(&a6->sin6_addr)) {
-            *out = a6->sin6_addr.un.u32_addr[3];
-            return true;
+            return a6->sin6_addr.un.u32_addr[3];
         }
     }
 #endif
-    return false;
+    return 0;
 }
 
 static const char *status_line(int st)
 {
     switch (st) {
     case 200: return "200 OK";
+    case 202: return "202 Accepted";
     case 400: return "400 Bad Request";
     case 401: return "401 Unauthorized";
     case 403: return "403 Forbidden";
@@ -145,10 +143,12 @@ static const char *status_line(int st)
     }
 }
 
+static volatile bool s_factory_reset;
+
 static void restart_cb(void *arg)
 {
     control_all_off();
-    if (arg) {
+    if (s_factory_reset) {
         settings_erase_all();
     }
     esp_restart();
@@ -159,14 +159,17 @@ static void run_after(void *fn)
     ((void (*)(void))fn)();
 }
 
-static void restart_soon(bool factory_reset)
+/* A factory reset asked for while a plain restart is already queued still erases. */
+void web_restart_soon(bool factory_reset, uint32_t delay_ms)
 {
     static esp_timer_handle_t t;
+    if (factory_reset) {
+        s_factory_reset = true;
+    }
     if (!t) {
-        const esp_timer_create_args_t a = {.callback = restart_cb, .arg = factory_reset ? (void *)1 : NULL,
-                                           .name = "rc_restart"};
+        const esp_timer_create_args_t a = {.callback = restart_cb, .name = "rc_restart"};
         esp_timer_create(&a, &t);
-        esp_timer_start_once(t, 1000 * 1000);
+        esp_timer_start_once(t, (uint64_t)delay_ms * 1000);
     }
 }
 
@@ -262,10 +265,10 @@ static cJSON *api_setup(web_req_t *r)
     settings_get(s);
     const char *pw = cJSON_GetStringValue(cJSON_GetObjectItem(r->body, "password"));
     cJSON *res = NULL;
-    uint32_t peer = 0;
+    uint32_t peer = web_peer_ipv4(r->req);
     if (s->admin.set) {
         web_fail(r, 409, "Already set up");
-    } else if (!peer_ipv4(r->req, &peer) || !net_is_setup_client(peer)) {
+    } else if (!peer || !net_is_setup_client(peer)) {
         /* Otherwise anyone on the home network could claim a controller that joined it
          * without a password (paired with Alexa first, say). */
         web_fail(r, 403, "Set the first password from the controller's setup network: hold BOOT for 5 seconds, "
@@ -297,18 +300,19 @@ static cJSON *api_login(web_req_t *r)
     if (!s.admin.set) {
         return web_fail(r, 409, "Not set up yet");
     }
-    int wait = web_login_retry_after();
+    uint32_t addr = web_peer_ipv4(r->req);
+    int wait = web_login_retry_after(addr);
     if (wait) {
         return throttled(r, wait);
     }
     const char *pw = cJSON_GetStringValue(cJSON_GetObjectItem(r->body, "password"));
     if (!web_check_password(pw, &s.admin)) {
-        web_login_failed();
+        web_login_failed(addr);
         ESP_LOGW(TAG, "failed login from %s", peer);
-        wait = web_login_retry_after();
+        wait = web_login_retry_after(addr);
         return wait ? throttled(r, wait) : web_fail(r, 401, "Wrong password");
     }
-    web_login_succeeded();
+    web_login_succeeded(addr);
     ESP_LOGI(TAG, "login from %s", peer);
     return new_session(r);
 }
@@ -323,7 +327,8 @@ static cJSON *api_logout(web_req_t *r)
 
 static cJSON *api_password(web_req_t *r)
 {
-    int wait = web_login_retry_after();
+    uint32_t addr = web_peer_ipv4(r->req);
+    int wait = web_login_retry_after(addr);
     if (wait) {
         return throttled(r, wait);
     }
@@ -336,10 +341,10 @@ static cJSON *api_password(web_req_t *r)
     const char *pw = cJSON_GetStringValue(cJSON_GetObjectItem(r->body, "new"));
     cJSON *res = NULL;
     if (!web_check_password(cur, &s->admin)) {
-        web_login_failed();
+        web_login_failed(addr);
         web_fail(r, 400, "The current password is wrong");
     } else {
-        web_login_succeeded();
+        web_login_succeeded(addr);
         if (!web_password_valid(pw)) {
             web_fail(r, 400, "Use 8 to 64 characters");
         } else if (!web_hash_password(pw, &s->admin) || settings_set(s) != ESP_OK) {
@@ -388,6 +393,7 @@ static const struct {
     {HTTP_POST, "firmware", api_firmware_upload, RAW},
     {HTTP_GET, "update/check", api_update_check, 0},
     {HTTP_POST, "update/install", api_update_install, 0},
+    {HTTP_GET, "update/status", api_update_status, 0},
     {HTTP_POST, "reboot", api_reboot, 0},
     {HTTP_POST, "factory-reset", api_factory_reset, 0},
 };
@@ -489,7 +495,7 @@ static esp_err_t api_handler(httpd_req_t *req)
         }
     }
     if (r->restart) {
-        restart_soon(r->factory_reset);
+        web_restart_soon(r->factory_reset, 1000);
     }
     free(r);
     return e;

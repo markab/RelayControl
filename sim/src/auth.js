@@ -8,6 +8,7 @@ const MAX_SESSIONS = 4;
 const FREE_FAILURES = 5;
 const LOCK_BASE_MS = 30 * 1000;
 const LOCK_MAX_MS = 15 * 60 * 1000;
+const MAX_CLIENTS = 8;
 
 export function validPassword(pw) {
     return typeof pw === "string" && pw.length >= 8 && pw.length <= 64;
@@ -28,8 +29,7 @@ export class Sessions {
     constructor(now = () => Date.now()) {
         this.now = now;
         this.map = new Map(); // token -> { csrf, last }
-        this.failures = 0;
-        this.lockedUntil = 0;
+        this.clients = new Map(); // client address -> { failures, lockedUntil, last }
     }
 
     create() {
@@ -69,23 +69,34 @@ export class Sessions {
         for (const [t, s] of this.map) if (s.last < cutoff) this.map.delete(t);
     }
 
-    // Login throttling: returns seconds to wait, or 0 if a login attempt may proceed.
-    retryAfter() {
-        const wait = this.lockedUntil - this.now();
+    // Login throttling, per client address so one device's wrong guesses don't lock out
+    // another. Returns seconds to wait, or 0 if a login attempt may proceed.
+    retryAfter(client) {
+        const c = this.clients.get(client);
+        const wait = c ? c.lockedUntil - this.now() : 0;
         return wait > 0 ? Math.ceil(wait / 1000) : 0;
     }
 
-    loginFailed() {
-        this.failures++;
-        if (this.failures >= FREE_FAILURES) {
-            const ms = Math.min(LOCK_MAX_MS, LOCK_BASE_MS * 2 ** (this.failures - FREE_FAILURES));
-            this.lockedUntil = this.now() + ms;
+    loginFailed(client) {
+        let c = this.clients.get(client);
+        if (!c) {
+            if (this.clients.size >= MAX_CLIENTS) {
+                const oldest = [...this.clients.entries()].sort((a, b) => a[1].last - b[1].last)[0][0];
+                this.clients.delete(oldest);
+            }
+            c = { failures: 0, lockedUntil: 0, last: 0 };
+            this.clients.set(client, c);
+        }
+        c.failures++;
+        c.last = this.now();
+        if (c.failures >= FREE_FAILURES) {
+            const ms = Math.min(LOCK_MAX_MS, LOCK_BASE_MS * 2 ** (c.failures - FREE_FAILURES));
+            c.lockedUntil = c.last + ms;
         }
     }
 
-    loginSucceeded() {
-        this.failures = 0;
-        this.lockedUntil = 0;
+    loginSucceeded(client) {
+        this.clients.delete(client);
     }
 }
 

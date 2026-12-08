@@ -174,6 +174,15 @@ cJSON *api_relays_set(web_req_t *r)
         settings_exposed_signature(&s->relays, before, sizeof(before));
         settings_exposed_signature(&next, after, sizeof(after));
         bool repair = strcmp(before, after) != 0;
+        char *names = malloc(2 * RC_EXPOSED_NAMES_LEN);
+        bool renamed = false;
+        if (names) {
+            settings_exposed_names(s, names, RC_EXPOSED_NAMES_LEN);
+            s->relays = next;
+            settings_exposed_names(s, names + RC_EXPOSED_NAMES_LEN, RC_EXPOSED_NAMES_LEN);
+            renamed = strcmp(names, names + RC_EXPOSED_NAMES_LEN) != 0;
+            free(names);
+        }
         s->relays = next;
         if (settings_set(s) != ESP_OK) {
             web_fail(r, 500, "Couldn't save");
@@ -184,9 +193,9 @@ cJSON *api_relays_set(web_req_t *r)
             ESP_LOGI(TAG, "relay roles saved");
             res = cJSON_CreateObject();
             cJSON_AddBoolToObject(res, "repair_hint", repair);
-            if (repair) {
-                /* Apple Home and Matter are built from the roles at start-up. */
-                ESP_LOGW(TAG, "the exposed devices changed: restarting");
+            if (repair || renamed) {
+                /* Apple Home and Matter are built from the roles and names at start-up. */
+                ESP_LOGW(TAG, "the exposed devices %s: restarting", repair ? "changed" : "were renamed");
                 cJSON_AddBoolToObject(res, "reboot", true);
                 r->restart = true;
             }
@@ -568,22 +577,54 @@ cJSON *api_update_check(web_req_t *r)
     return o;
 }
 
+/* After the new image is set to boot: time for the page to see "installed" first. */
+static void update_installed(void)
+{
+    web_restart_soon(false, 3000);
+}
+
 cJSON *api_update_install(web_req_t *r)
 {
     const char *v = str_item(r->body, "version");
     if (!v) {
         return web_fail(r, 400, "Say which version to install");
     }
-    char err[UPDATER_ERR_LEN], installed[32];
+    char err[UPDATER_ERR_LEN];
     ESP_LOGI(TAG, "installing update %s from the web page", v);
-    int st = updater_install(v, installed, sizeof(installed), err);
-    if (st != 200) {
+    int st = updater_install_start(v, update_installed, err);
+    if (st != 202) {
         return web_fail(r, st, "%s", err);
     }
-    r->restart = true;
+    r->status = 202;
     cJSON *o = cJSON_CreateObject();
-    cJSON_AddStringToObject(o, "version", installed);
-    cJSON_AddBoolToObject(o, "reboot", true);
+    cJSON_AddBoolToObject(o, "installing", true);
+    cJSON_AddStringToObject(o, "version", v);
+    return o;
+}
+
+cJSON *api_update_status(web_req_t *r)
+{
+    static const char *const STATES[] = {"idle", "installing", "installed", "failed"};
+    updater_progress_t *p = malloc(sizeof(*p));
+    if (!p) {
+        return web_fail(r, 500, "Out of memory");
+    }
+    updater_install_progress(p);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "state", STATES[p->state]);
+    if (p->state != UPDATER_IDLE) {
+        cJSON_AddStringToObject(o, "version", p->version);
+        cJSON_AddNumberToObject(o, "received", p->received);
+        cJSON_AddNumberToObject(o, "total", p->total);
+    }
+    if (p->state == UPDATER_INSTALLED) {
+        cJSON_AddBoolToObject(o, "reboot", true);
+    }
+    if (p->state == UPDATER_FAILED) {
+        cJSON_AddNumberToObject(o, "status", p->status);
+        cJSON_AddStringToObject(o, "error", p->err);
+    }
+    free(p);
     return o;
 }
 

@@ -27,7 +27,7 @@ The configuration page (`web/`) talks to the controller only through this API. T
 | Admin password | 8–64 characters. Stored as PBKDF2-HMAC-SHA256 with a 16-byte random salt, 10 000 iterations. Never stored or returned in clear. |
 | Session | 128-bit random token in cookie `rc_session`, `HttpOnly; SameSite=Strict; Path=/` (plus `Secure` over HTTPS). Expires after 30 min idle. At most 4 sessions; the oldest is dropped. |
 | CSRF | Every `POST` except `/api/setup` and `/api/login` needs header `X-CSRF-Token` equal to the session's token. JSON bodies must be sent as `Content-Type: application/json`. |
-| Login throttling | After 5 failed logins, logins are refused for 30 s. Each further failure doubles the wait, up to 15 min. A success resets the count. |
+| Login throttling | Counted per client address, so wrong guesses from one device don't lock out another. After 5 failed logins from an address, its logins are refused for 30 s. Each further failure doubles the wait, up to 15 min. A success resets that address's count. The controller tracks the 8 most recent addresses. |
 | First run | With no admin password set, only `/api/session` and `/api/setup` work. On the board `/api/setup` is accepted only from a client of the setup access point, where the password and Wi‑Fi are set together (403 from anywhere else). The simulator accepts it from anywhere. |
 
 | Method and path | Body | Returns |
@@ -108,7 +108,7 @@ Everything below requires a session.
 
 ### Response
 
-`POST` returns `{"repair_hint": bool}`. It is `true` when the set of exposed devices changed. Apple Home and Alexa may then need the controller removed and added again. The controller then also returns `"reboot": true` and restarts, because it builds its HomeKit and Matter devices at start-up (the simulator doesn't).
+`POST` returns `{"repair_hint": bool}`. It is `true` when the set of exposed devices changed. Apple Home and Alexa may then need the controller removed and added again. The controller then also returns `"reboot": true` and restarts, because it builds its HomeKit and Matter devices at start-up (the simulator doesn't). Renaming a momentary, switch or light relay also restarts it (`"reboot": true` with `repair_hint` false), so Apple Home gets the new name without re-pairing; names set in the Home app itself stay.
 
 ## Wi‑Fi and device
 
@@ -150,7 +150,8 @@ Everything below requires a session.
 | `GET /api/firmware` | | `{"version", "project", "build_date", "idf", "partition", "max_size"}` |
 | `POST /api/firmware` | Raw image, `Content-Type: application/octet-stream` | Checks the ESP image header and project name, and verifies the signature (`CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT`). Writes to the other OTA slot, then `{"version", "reboot": true}` and restarts. The new image must pass its self-test or the bootloader rolls back. |
 | `GET /api/update/check` | | `{"configured": false}` if no manifest address is built in (`CONFIG_RC_UPDATE_MANIFEST_URL`, the Pages manifest by default). Then reads the release manifest and returns `{"configured": true, "current", "latest", "available", "size", "notes_url"}`. `502` with `error` if the update site can't be reached, no release is published yet, or the manifest is invalid or for another board. |
-| `POST /api/update/install` | `{"version"}` | Installs the version the person confirmed. Re-reads the manifest: `409` if its version has changed since the check, or isn't newer than the running one. Downloads `ota.path` from beside the manifest (HTTPS, certificate checked), checks its size and SHA-256, then writes it to the other OTA slot, which also verifies its signature. Then `{"version", "reboot": true}` and restarts. The new image must pass its self-test or the bootloader rolls back. |
+| `POST /api/update/install` | `{"version"}` | Installs the version the person confirmed. First re-reads the manifest: `409` if its version has changed since the check or isn't newer than the running one, or if an install is already running. Then answers `202` `{"installing": true, "version"}` and works in the background, so the door and the page keep working: it downloads `ota.path` from beside the manifest (HTTPS, certificate checked), checks its size and SHA-256, and writes it to the other OTA slot, which also verifies its signature. |
+| `GET /api/update/status` | | `{"state": "idle"}`, or while and after an install `{"state": "installing" \| "installed" \| "failed", "version", "received", "total"}`. `"installed"` adds `"reboot": true`: the controller restarts 3 s later, and the new image must pass its self-test or the bootloader rolls back. `"failed"` adds `"status"` (the HTTP status the failure maps to, such as 502) and `"error"`; nothing was installed. |
 | `POST /api/reboot` | | `{}`, then restarts. |
 | `POST /api/factory-reset` | `{"confirm": "factory reset"}` | Erases settings, Wi‑Fi, the admin password and all HomeKit and Matter pairings. Keeps the per-device codes in `fctry`. Then restarts into setup. |
 

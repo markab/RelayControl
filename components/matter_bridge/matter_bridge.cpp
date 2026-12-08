@@ -4,8 +4,9 @@
  *   endpoint 0      root node (name from settings, configuration version bumped when the
  *                   endpoints change)
  *   door            Window Covering, lift + position aware: 0 % (100ths) is open,
- *                   10000 is closed. UpOrOpen / DownOrClose / GoToLiftPercentage reach the
- *                   delegate, which presses the door's buttons through control.
+ *                   10000 is closed. UpOrOpen / DownOrClose / GoToLiftPercentage press
+ *                   the door's buttons through control in door_command, before the
+ *                   cluster's own handler, so a refusal reaches Alexa as a failure.
  *   outputs         On/Off Plug-in Unit (momentary, switch) or On/Off Light (light).
  *
  * Commissioning uses identity.h's passcode, discriminator and salt (a custom
@@ -18,9 +19,12 @@
 #include "matter_bridge.h"
 
 #include <atomic>
+#include <cinttypes>
 #include <string>
 
 #include <app-common/zap-generated/attributes/Accessors.h>
+#include <app-common/zap-generated/cluster-objects.h>
+#include <app/CommandHandler.h>
 #include <app/clusters/window-covering-server/window-covering-server.h>
 #include <app/server/Server.h>
 #include <crypto/CHIPCryptoPAL.h>
@@ -158,27 +162,50 @@ static void on_change(void)
 
 /* ---------- door commands ---------- */
 
+/* Runs before the Window Covering cluster's handler for each door command. The cluster
+ * always answers Success and ignores the delegate's result, so the button is pressed here:
+ * a refusal answers Failure, so Alexa reports it didn't work, and stops the cluster
+ * moving the target; otherwise the cluster sets the target and answers Success. */
+static esp_err_t door_command(const chip::app::ConcreteCommandPath &path, chip::TLV::TLVReader &tlv, void *opaque)
+{
+    bool open;
+    switch (path.mCommandId) {
+    case WindowCovering::Commands::UpOrOpen::Id: open = true; break;
+    case WindowCovering::Commands::DownOrClose::Id: open = false; break;
+    case WindowCovering::Commands::GoToLiftPercentage::Id: {
+        WindowCovering::Commands::GoToLiftPercentage::DecodableType d;
+        if (chip::app::DataModel::Decode(tlv, d) != CHIP_NO_ERROR || d.liftPercent100thsValue > kClosed) {
+            return ESP_OK; /* the cluster answers the bad request */
+        }
+        open = d.liftPercent100thsValue <= 5000;
+        break;
+    }
+    default: return ESP_OK; /* StopMotion: the delegate */
+    }
+    const char *why = nullptr;
+    if (open && !s_allow_open) {
+        why = "\"Allow open\" is off";
+    } else if (control_door(open ? DOOR_CMD_OPEN : DOOR_CMD_CLOSE) != DOOR_OK) {
+        why = "the relays refused it (interlock or dead time)";
+    }
+    if (!why) {
+        ESP_LOGI(TAG, "door %s from Matter", open ? "open" : "close");
+        return ESP_OK;
+    }
+    ESP_LOGW(TAG, "door %s from Matter refused: %s", open ? "open" : "close", why);
+    auto *handler = static_cast<chip::app::CommandHandler *>(opaque);
+    if (handler) {
+        handler->AddStatus(path, chip::Protocols::InteractionModel::Status::Failure);
+    }
+    return ESP_FAIL; /* the cluster's handler doesn't run */
+}
+
 class DoorDelegate : public WindowCovering::WindowCoveringDelegate {
 public:
+    /* door_command has already pressed the button; report the new state. */
     CHIP_ERROR HandleMovement(WindowCovering::WindowCoveringType type) override
     {
-        if (type != WindowCovering::WindowCoveringType::Lift) {
-            return CHIP_NO_ERROR;
-        }
-        NPercent100ths target;
-        WindowCovering::Attributes::TargetPositionLiftPercent100ths::Get(mEndpoint, target);
-        bool open = target.IsNull() || target.Value() <= 5000;
-        if (open && !s_allow_open) {
-            ESP_LOGW(TAG, "open from Matter refused: \"Allow open\" is off");
-            sync_work(0); /* put the target back */
-            return CHIP_ERROR_INCORRECT_STATE;
-        }
-        ESP_LOGI(TAG, "door %s from Matter", open ? "open" : "close");
-        door_err_t e = control_door(open ? DOOR_CMD_OPEN : DOOR_CMD_CLOSE);
-        if (e != DOOR_OK) {
-            sync_work(0);
-            return CHIP_ERROR_INCORRECT_STATE;
-        }
+        on_change();
         return CHIP_NO_ERROR;
     }
 
@@ -360,6 +387,17 @@ esp_err_t matter_bridge_start(void)
         endpoint_t *ep = endpoint::window_covering::create(node, &wc, ENDPOINT_FLAG_NONE, nullptr);
         if (ep) {
             s_door_ep = endpoint::get_id(ep);
+            cluster_t *cl = cluster::get(ep, WindowCovering::Id);
+            const uint32_t cmds[] = {WindowCovering::Commands::UpOrOpen::Id, WindowCovering::Commands::DownOrClose::Id,
+                                     WindowCovering::Commands::GoToLiftPercentage::Id};
+            for (uint32_t id : cmds) {
+                command_t *cmd = cl ? command::get(cl, id, COMMAND_FLAG_ACCEPTED) : nullptr;
+                if (cmd) {
+                    command::set_user_callback(cmd, door_command);
+                } else {
+                    ESP_LOGE(TAG, "door command 0x%02" PRIx32 " missing", id);
+                }
+            }
         }
     }
     for (int i = 0; i < RC_CHANNELS; i++) {
