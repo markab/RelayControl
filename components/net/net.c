@@ -167,12 +167,12 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
             esp_wifi_connect();
         }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        xSemaphoreTake(s_lock, portMAX_DELAY);
         const wifi_event_sta_disconnected_t *ev = data;
         if (s_testing) {
             s_test_reason = ev->reason;
             return;
         }
+        xSemaphoreTake(s_lock, portMAX_DELAY);
         bool was = s_connected;
         s_connected = false;
         bool changed = !was && ev->reason != s_fail_reason;
@@ -482,6 +482,21 @@ static const char *auth_name(wifi_auth_mode_t a)
     }
 }
 
+static const char *cipher_name(wifi_cipher_type_t c)
+{
+    switch (c) {
+    case WIFI_CIPHER_TYPE_NONE: return "none";
+    case WIFI_CIPHER_TYPE_WEP40:
+    case WIFI_CIPHER_TYPE_WEP104: return "WEP";
+    case WIFI_CIPHER_TYPE_TKIP: return "TKIP";
+    case WIFI_CIPHER_TYPE_CCMP: return "CCMP";
+    case WIFI_CIPHER_TYPE_TKIP_CCMP: return "TKIP+CCMP";
+    case WIFI_CIPHER_TYPE_GCMP: return "GCMP";
+    case WIFI_CIPHER_TYPE_GCMP256: return "GCMP256";
+    default: return "other";
+    }
+}
+
 void net_print_wifi(void)
 {
     net_status_t st;
@@ -506,13 +521,18 @@ void net_print_wifi(void)
         return;
     }
     printf("%d networks heard\n", n);
-    printf("%-32s %5s %3s  %-9s %s\n", "network", "dBm", "ch", "security", "access point");
+    printf("%-24s %4s %3s %-9s %-9s %-9s %-5s %s\n", "network", "dBm", "ch", "security", "pairwise", "group",
+           "modes", "access point");
     for (int i = 0; i < n; i++) {
-        const uint8_t *b = recs[i].bssid;
-        printf("%-32.32s %5d %3u  %-9s %02x:%02x:%02x:%02x:%02x:%02x%s\n",
-               recs[i].ssid[0] ? (const char *)recs[i].ssid : "(hidden)", recs[i].rssi, recs[i].primary,
-               auth_name(recs[i].authmode), b[0], b[1], b[2], b[3], b[4], b[5],
-               strncmp((const char *)recs[i].ssid, st.ssid, sizeof(recs[i].ssid)) == 0 ? "  <- saved" : "");
+        const wifi_ap_record_t *r = &recs[i];
+        const uint8_t *b = r->bssid;
+        char modes[6] = "";
+        snprintf(modes, sizeof(modes), "%s%s%s%s", r->phy_11b ? "b" : "", r->phy_11g ? "g" : "", r->phy_11n ? "n" : "",
+                 r->phy_11ax ? "x" : "");
+        printf("%-24.24s %4d %3u %-9s %-9s %-9s %-5s %02x:%02x:%02x:%02x:%02x:%02x%s\n",
+               r->ssid[0] ? (const char *)r->ssid : "(hidden)", r->rssi, r->primary, auth_name(r->authmode),
+               cipher_name(r->pairwise_cipher), cipher_name(r->group_cipher), modes, b[0], b[1], b[2], b[3], b[4],
+               b[5], strncmp((const char *)r->ssid, st.ssid, sizeof(r->ssid)) == 0 ? "  <- saved" : "");
     }
     free(recs);
 }
@@ -533,7 +553,7 @@ static void print_config(const wifi_config_t *c)
            c->sta.pmf_cfg.required, c->sta.sae_pwe_h2e, c->sta.failure_retry_cnt);
 }
 
-void net_test_join(uint8_t channel)
+void net_test_join(uint8_t channel, bool plain)
 {
     if (s_scan_hook) {
         s_scan_hook(true);
@@ -547,6 +567,13 @@ void net_test_join(uint8_t channel)
     esp_wifi_get_config(WIFI_IF_STA, &saved);
     print_config(&saved);
     c = saved;
+    if (plain) { /* only the name and password, every other setting the driver's default */
+        memset(&c, 0, sizeof(c));
+        memcpy(c.sta.ssid, saved.sta.ssid, sizeof(c.sta.ssid));
+        memcpy(c.sta.password, saved.sta.password, sizeof(c.sta.password));
+        esp_wifi_set_config(WIFI_IF_STA, &c);
+        printf("trying with default settings\n");
+    }
     if (channel) {
         c.sta.channel = channel;
         c.sta.scan_method = WIFI_FAST_SCAN;
@@ -579,8 +606,12 @@ void net_test_join(uint8_t channel)
     } else {
         printf("no result after %d ms\n", took);
     }
-    if (channel) {
-        esp_wifi_set_config(WIFI_IF_STA, &saved);
+    if (channel || plain) {
+        if (up) { /* keep what worked, and say so */
+            printf("these settings worked; they stay until the next restart\n");
+        } else {
+            esp_wifi_set_config(WIFI_IF_STA, &saved);
+        }
     }
     s_testing = false;
     if (s_scan_hook) {
