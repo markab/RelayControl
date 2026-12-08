@@ -165,9 +165,13 @@ void app_main(void)
     }
 
     ESP_ERROR_CHECK(net_init(cfg.hostname));
+#if CONFIG_RC_MATTER
     if (matter_bridge_start() != ESP_OK) {
         ESP_LOGW(TAG, "Matter is off");
     }
+#else
+    ESP_LOGW(TAG, "Matter is off in this build (RC_MATTER)");
+#endif
     if (homekit_bridge_start() != ESP_OK) {
         ESP_LOGW(TAG, "HomeKit is off");
     }
