@@ -562,7 +562,12 @@ async function loadPairing() {
         hs.className = "pill " + (hk.paired ? "ok" : "move");
     } else {
         $("#hk-code").textContent = "";
-        hs.textContent = "HomeKit is off on this controller";
+        // HomeKit only starts with something to show: say so when that's the reason.
+        const st = await api("status").catch(() => null);
+        const nothing = st && st.relays.every(r => r.role === "unused");
+        hs.textContent = nothing
+            ? "Off: every relay is Unused, so there's nothing to add. Give relays a job on the Relays tab."
+            : "HomeKit is off on this controller";
         hs.className = "pill";
     }
 
