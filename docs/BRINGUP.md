@@ -293,7 +293,7 @@ Fill this in as you go. It decides what's fixed before the release.
 | Pulse length that works (ms) | |
 | Free heap / min: baseline (stage 2) | 57 / 52 KB, before the memory settings |
 | Free heap / min: on Wi‑Fi (stage 5) | 60 / 48 KB before the memory settings (3196970); 95 / 72 KB after, with Apple Home and web page use |
-| Free heap / min: both apps paired (stage 8) | 157 / 108 KB, largest block 76 KB, including setup network with a phone on it and an update check (f73f2b5). The update check is the low point: about 40 KB for the TLS connection |
+| Free heap / min: both apps paired (stage 8) | 153 / 130 KB after start-up, with Apple Home connected (ee39a46). Not yet measured with an update check, which took about 40 KB for its TLS connection at f73f2b5. The earlier 157 / 108 KB (f73f2b5) was taken with HomeKit not running: it failed to start once Matter was paired, fixed in ee39a46 |
 | Free heap / min: next morning | |
 | Alexa pairing with the test certificate | Pairs |
 | What Alexa says when open is blocked | |
