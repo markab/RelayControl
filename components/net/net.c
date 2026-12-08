@@ -36,6 +36,9 @@ static bool s_services_started;
 static char s_host[33], s_instance[65];
 static bool s_delegate_added;
 static net_scan_hook_t s_scan_hook;
+static int s_matter_holds;  /* scans, saves and a busy setup network each hold Matter's retries */
+static int s_ap_clients;    /* devices on the setup network */
+static volatile bool s_sta_paused; /* no retries while someone uses the setup network */
 static uint8_t s_fail_reason;
 static volatile bool s_testing;        /* console "wifi join" is running */
 static volatile uint8_t s_test_reason; /* its disconnect reason, 0 until one comes */ /* why the last attempt to join failed; 0 once connected */
@@ -75,6 +78,40 @@ static void sta_tune(wifi_config_t *c)
     c->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     c->sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
     c->sta.pmf_cfg.capable = true;
+}
+
+/* Matter retries a saved network by itself; while anything here holds it, Matter
+ * leaves the station alone. Counted, as a scan can run while the setup network is busy. */
+static void matter_hold(bool hold)
+{
+    int n = __atomic_add_fetch(&s_matter_holds, hold ? 1 : -1, __ATOMIC_SEQ_CST);
+    if (s_scan_hook && ((hold && n == 1) || (!hold && n == 0))) {
+        s_scan_hook(hold);
+    }
+}
+
+/* Each attempt to join a network that isn't there scans every channel for about five
+ * seconds, taking the radio off the setup network's channel, so a phone on it can
+ * barely load the page. While a device is on the setup network, stop retrying. */
+static void sta_pause(bool pause)
+{
+    if (pause == s_sta_paused) {
+        return;
+    }
+    s_sta_paused = pause;
+    if (pause) {
+        esp_timer_stop(s_reconnect_timer);
+        matter_hold(true);
+        if (!s_connected) {
+            esp_wifi_disconnect();
+        }
+        ESP_LOGI(TAG, "setup network in use: not retrying Wi-Fi meanwhile");
+    } else {
+        matter_hold(false);
+        if (!s_connected && net_provisioned()) {
+            esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
+        }
+    }
 }
 
 /* ---------- setup network ---------- */
@@ -124,6 +161,8 @@ void net_setup_ap_stop(void)
     esp_timer_stop(s_ap_timer);
     s_ap_active = false;
     s_ap_until_connected = false;
+    s_ap_clients = 0;
+    sta_pause(false);
     esp_wifi_set_mode(WIFI_MODE_STA);
     ESP_LOGI(TAG, "setup network off");
 }
@@ -155,7 +194,7 @@ static void mdns_update_locked(void)
 
 static void reconnect_cb(void *arg)
 {
-    if (!s_connected && net_provisioned()) {
+    if (!s_connected && !s_sta_paused && net_provisioned()) {
         esp_wifi_connect();
     }
 }
@@ -188,7 +227,17 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         }
         /* Matter reconnects too; this is the backstop for when it isn't. */
         esp_timer_stop(s_reconnect_timer);
-        esp_timer_start_once(s_reconnect_timer, RECONNECT_DELAY_US);
+        if (!s_sta_paused) {
+            esp_timer_start_once(s_reconnect_timer, RECONNECT_DELAY_US);
+        }
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
+        if (++s_ap_clients == 1) {
+            sta_pause(true);
+        }
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STADISCONNECTED) {
+        if (s_ap_clients > 0 && --s_ap_clients == 0) {
+            sta_pause(false);
+        }
     } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
         ip_event_got_ip_t *ev = data;
         xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -333,9 +382,7 @@ static wifi_ap_record_t *scan_records(int *n)
     /* The driver refuses to scan while the station is trying to connect, which it
      * keeps doing for a saved network that isn't reachable: pause that meanwhile. */
     bool paused = false;
-    if (s_scan_hook) {
-        s_scan_hook(true);
-    }
+    matter_hold(true);
     xSemaphoreTake(s_lock, portMAX_DELAY);
     bool connected = s_connected;
     xSemaphoreGive(s_lock);
@@ -360,9 +407,7 @@ static wifi_ap_record_t *scan_records(int *n)
         }
         vTaskDelay(pdMS_TO_TICKS(500));
     }
-    if (s_scan_hook) {
-        s_scan_hook(false);
-    }
+    matter_hold(false);
     if (paused && net_provisioned()) {
         esp_timer_stop(s_reconnect_timer);
         esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
@@ -436,9 +481,7 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
     /* The driver refuses a new config while the station is connecting, which it keeps
      * doing for a saved network that isn't there: stop that (Matter's retries too)
      * and try again for a few seconds. */
-    if (s_scan_hook) {
-        s_scan_hook(true);
-    }
+    matter_hold(true);
     esp_timer_stop(s_reconnect_timer);
     esp_err_t err = ESP_FAIL;
     for (int attempt = 0; attempt < 20; attempt++) {
@@ -449,9 +492,7 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
         }
         vTaskDelay(pdMS_TO_TICKS(250));
     }
-    if (s_scan_hook) {
-        s_scan_hook(false);
-    }
+    matter_hold(false);
     if (err) {
         ESP_LOGE(TAG, "couldn't save Wi-Fi \"%s\": %s", ssid, esp_err_to_name(err));
         esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
@@ -603,9 +644,7 @@ void net_test_join(uint8_t channel, bool plain, bool pin_ap, bool no_wpa3_compat
             return;
         }
     }
-    if (s_scan_hook) {
-        s_scan_hook(true);
-    }
+    matter_hold(true);
     esp_timer_stop(s_reconnect_timer);
     s_testing = true;
     esp_wifi_disconnect();
@@ -674,9 +713,7 @@ void net_test_join(uint8_t channel, bool plain, bool pin_ap, bool no_wpa3_compat
         }
     }
     s_testing = false;
-    if (s_scan_hook) {
-        s_scan_hook(false);
-    }
+    matter_hold(false);
     if (!up && net_provisioned()) {
         esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
     }
