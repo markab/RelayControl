@@ -156,7 +156,7 @@ Defaults: Garage door uses Open = CH1 and Close = CH2, with a 500 ms pulse, a mi
 
 ## Verification
 - **Host unit tests** (ESP-IDF `linux` target with Unity) for the door state machine, interlock, pulse timing and role-to-endpoint mapping, run in CI.
-- **On-board checklist** in each phase:
+- **On-board checklist** in each phase ([BRINGUP.md](BRINGUP.md) is the full one for the first board):
   - Relays stay off through reset and power-cycle, including the GPIO45/46 check.
   - Both relays can never close together, even with rapid commands.
   - The door opens, closes and stops from the web page, the Apple Home Garage Door tile, Siri, CarPlay, the Alexa app and Alexa voice.

@@ -198,15 +198,7 @@ make -C test/host
 
 ### Bring-up checklist
 
-- [ ] `info`: flash size (the partition table assumes 8 MB) and PSRAM
-- [ ] Relays click on `relay N on` and are off after reset or power-up (`RC_RELAY_ACTIVE_HIGH` in menuconfig)
-- [ ] CH5 and CH6 (GPIO45/46, strapping pins) don't click during boot
-- [ ] Console works over USB-C (otherwise switch the console to UART in `sdkconfig.defaults`)
-- [ ] `relay 1 on` followed by `relay 2 on` is refused (interlock)
-- [ ] Wired to the opener: `door open`, `door close` and `door stop` behave as expected
-- [ ] Find out how the opener stops: does pressing the same direction again stop it, or the opposite one?
-- [ ] Time a full open and a full close, to set the travel time
-- [ ] Find free GPIOs on the header for reed switches
+The first run on a board, from the first flash to pairing, memory and update tests: [docs/BRINGUP.md](docs/BRINGUP.md).
 
 Releases and the Pages site: [docs/RELEASING.md](docs/RELEASING.md). The full design: [docs/PLAN.md](docs/PLAN.md).
 
