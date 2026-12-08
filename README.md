@@ -94,7 +94,7 @@ How the full firmware sets up (not yet tried on a board).
 
 Adding it to Alexa or Google first also works: Matter pairing over Bluetooth gives the controller your Wi‑Fi details. The admin password can still only be set from the setup network, so hold **BOOT** for 5 seconds, join `RelayControl-XXXX` and open `http://192.168.4.1` to set it.
 
-Holding the board's **BOOT** button for 5 seconds starts the setup network again, for 15 minutes.
+Holding the board's **BOOT** button for 5 seconds (one beep) starts the setup network again, for 15 minutes, and keeps the saved Wi‑Fi. Holding it on to 10 seconds (two lower beeps) also forgets the saved Wi‑Fi, and the setup network then stays on until a new network joins. Either way the admin password, relay roles and Apple Home and Matter pairings are kept; a full reset is on the Firmware tab.
 
 ## The web page
 
@@ -135,7 +135,7 @@ Until the first release is published, **Check for update** says there isn't one 
 - **Wrong passwords** lock login out after 5 attempts from the same device, for 30 seconds at first, doubling up to 15 minutes. Other devices can still log in.
 - **Firmware** must be signed with the project's key ([docs/RELEASING.md](docs/RELEASING.md)).
 - **HomeKit and Matter** pair with a per-controller secret and encrypt all their traffic.
-- The **setup network** only runs when the controller isn't set up, or after a 5-second BOOT press, and closes after 15 minutes.
+- The **setup network** only runs when the controller isn't set up, or after a 5-second BOOT press, and closes after 15 minutes (a 10-second press, which forgets the Wi‑Fi, keeps it on until a network joins).
 
 The web page is plain HTTP on your home network. Keep the controller on a network you trust, and keep its box somewhere secure: anyone with physical access can re-flash it over USB.
 

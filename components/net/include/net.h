@@ -69,6 +69,9 @@ esp_err_t net_set_wifi(const char *ssid, const char *password);
 esp_err_t net_set_hostname(const char *hostname, const char *instance_name);
 /* Forgets the Wi-Fi network (factory reset). */
 void net_forget_wifi(void);
+/* Forgets the saved network only, and keeps the setup network on until a new one
+ * joins. Blocks up to about 5 s. */
+esp_err_t net_forget_network(void);
 
 /* Station has an address, or the setup network is up: the self-test's "network ready". */
 bool net_ready(void);

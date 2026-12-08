@@ -361,7 +361,8 @@ void net_get_status(net_status_t *out)
         snprintf(out->ip, sizeof(out->ip), IPSTR, IP2STR(&s_ip));
     }
     out->ap_active = s_ap_active;
-    strlcpy(out->error, s_connected ? "" : fail_text(s_fail_reason), sizeof(out->error));
+    /* No network saved (just forgotten, say) means nothing failed. */
+    strlcpy(out->error, s_connected || !net_provisioned() ? "" : fail_text(s_fail_reason), sizeof(out->error));
     xSemaphoreGive(s_lock);
     strlcpy(out->ap_ssid, s_ap_ssid, sizeof(out->ap_ssid));
     wifi_ap_record_t ap;
@@ -459,6 +460,26 @@ int net_scan(net_ap_t *out, int max)
     return count;
 }
 
+/* The driver refuses a new station config while the station is connecting, which it
+ * keeps doing for a saved network that isn't there: stop that (Matter's retries too)
+ * and try again for a few seconds. Leaves the reconnect timer stopped. */
+static esp_err_t sta_set_config(wifi_config_t *c)
+{
+    matter_hold(true);
+    esp_timer_stop(s_reconnect_timer);
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < 20; attempt++) {
+        esp_wifi_disconnect();
+        err = esp_wifi_set_config(WIFI_IF_STA, c);
+        if (err != ESP_ERR_WIFI_STATE) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
+    matter_hold(false);
+    return err;
+}
+
 esp_err_t net_set_wifi(const char *ssid, const char *password)
 {
     wifi_config_t cur = {0}, c = {0};
@@ -478,21 +499,7 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
     }
     c.sta.threshold.authmode = c.sta.password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
     sta_tune(&c);
-    /* The driver refuses a new config while the station is connecting, which it keeps
-     * doing for a saved network that isn't there: stop that (Matter's retries too)
-     * and try again for a few seconds. */
-    matter_hold(true);
-    esp_timer_stop(s_reconnect_timer);
-    esp_err_t err = ESP_FAIL;
-    for (int attempt = 0; attempt < 20; attempt++) {
-        esp_wifi_disconnect();
-        err = esp_wifi_set_config(WIFI_IF_STA, &c);
-        if (err != ESP_ERR_WIFI_STATE) {
-            break;
-        }
-        vTaskDelay(pdMS_TO_TICKS(250));
-    }
-    matter_hold(false);
+    esp_err_t err = sta_set_config(&c);
     if (err) {
         ESP_LOGE(TAG, "couldn't save Wi-Fi \"%s\": %s", ssid, esp_err_to_name(err));
         esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
@@ -506,6 +513,20 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
 void net_forget_wifi(void)
 {
     esp_wifi_restore();
+}
+
+esp_err_t net_forget_network(void)
+{
+    wifi_config_t empty = {0};
+    esp_err_t err = sta_set_config(&empty);
+    if (err) {
+        ESP_LOGE(TAG, "couldn't forget the Wi-Fi network: %s", esp_err_to_name(err));
+        esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
+        return err;
+    }
+    s_fail_reason = 0;
+    ESP_LOGW(TAG, "Wi-Fi network forgotten");
+    return net_setup_ap_start(0);
 }
 
 bool net_ready(void)

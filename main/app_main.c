@@ -35,6 +35,7 @@ static const char *TAG = "main";
 
 #define SELF_TEST_S 120
 #define BOOT_HOLD_MS 5000
+#define BOOT_FORGET_MS 10000
 #define SETUP_AP_MINUTES 15
 
 static void start_console(void)
@@ -85,7 +86,9 @@ static void start_self_test(void)
     }
 }
 
-/* Status LED, and BOOT held for 5 s starts the setup network for 15 minutes.
+/* Status LED and BOOT button. BOOT held for 5 s starts the setup network for 15 minutes
+ * (one high beep); held on to 10 s it also forgets the saved Wi-Fi, keeping the setup
+ * network on until a new one joins (two low beeps). The admin password and pairings stay.
  *   blue blink: setup network on    amber: no Wi-Fi    dim green: connected */
 static void status_task(void *arg)
 {
@@ -96,7 +99,7 @@ static void status_task(void *arg)
     };
     gpio_config(&io);
     uint32_t held = 0, tick = 0;
-    bool fired = false;
+    bool fired = false, forgot = false;
     for (;; tick++) {
         vTaskDelay(pdMS_TO_TICKS(50));
         if (gpio_get_level(BOARD_GPIO_BOOT_BTN) == 0) {
@@ -107,9 +110,17 @@ static void status_task(void *arg)
                 indicators_beep(2700, 150);
                 net_setup_ap_start(SETUP_AP_MINUTES);
             }
+            if (held >= BOOT_FORGET_MS && !forgot) {
+                forgot = true;
+                ESP_LOGW(TAG, "BOOT held: forgetting the saved Wi-Fi");
+                indicators_beep(1800, 120);
+                vTaskDelay(pdMS_TO_TICKS(220));
+                indicators_beep(1800, 120);
+                net_forget_network();
+            }
         } else {
             held = 0;
-            fired = false;
+            fired = forgot = false;
         }
         if (tick % 10 || indicators_identifying()) {
             continue;
@@ -136,7 +147,7 @@ static void print_setup_info(const rc_settings_t *cfg)
            "  setup network:  RelayControl-%s  password %s  (http://192.168.4.1)\n"
            "  HomeKit code:   %s\n"
            "  Matter:         passcode %08" PRIu32 ", discriminator %u\n"
-           "  Hold BOOT for 5 s to start the setup network.\n\n",
+           "  Hold BOOT 5 s for the setup network, 10 s to also forget the Wi-Fi.\n\n",
            esp_app_get_description()->version, cfg->name, cfg->hostname, id->suffix, id->ap_password,
            id->hap_setup_code, id->matter_passcode, id->matter_discriminator);
 }

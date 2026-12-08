@@ -258,7 +258,8 @@ The image is `dist/esp32s3-relay-6ch/firmware.bin`. `dist/` is ignored by git.
    - [ ] No relay clicks during start-up.
    - [ ] The door state comes back as closed (without sensors it assumes closed), and both apps work.
 3. **BOOT button:** hold it for 5 s.
-   - [ ] Two beeps, the LED blinks blue, and the setup network comes on for 15 minutes while the home Wi‑Fi stays connected.
+   - [ ] One beep, the LED blinks blue, and the setup network comes on for 15 minutes while the home Wi‑Fi stays connected.
+   - [ ] Hold it again, on to 10 s: one beep at 5 s, then two lower beeps at 10 s. The home Wi‑Fi is forgotten and the LED keeps blinking blue; the setup network stays on until a network is saved and joins. Log in with the existing admin password: it, the relay roles and the HomeKit and Matter pairings are all kept. Save the home Wi‑Fi again.
 4. **Reset HomeKit pairing**, on the Apple Home tab:
    - [ ] The accessory disappears from Apple Home's control and can be added again with the same QR code. Remove the old tile from the Home app first.
 5. **Factory reset**, on the Firmware tab, last, as it erases everything:
