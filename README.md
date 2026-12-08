@@ -191,13 +191,16 @@ make -C test/host
 
 | Command | Does |
 |---|---|
-| `info` | Firmware version, chip, flash size, PSRAM, heap, MAC |
+| `info` | Firmware version, chip, flash size, PSRAM, free memory (now, lowest, largest block), MAC |
+| `tasks` | Each task's least free stack since start-up, to size stacks |
 | `relay <1-6> on\|off\|pulse [ms]` | Drive one relay; door relays are interlocked and cut off after 2 s |
 | `alloff` | Every relay off |
 | `door open\|close\|stop\|status` | Drive the door through the state machine |
 | `wifi` | The saved network, why joining it last failed, and every network a scan hears: signal, channel, security, access point |
 | `identify` | Blink the LED and beep |
 | `beep [hz] [ms]`, `led r g b` | Test the buzzer and LED |
+
+The log also shows each new low of free memory (`mem: new low`), 2 KB at a time after start-up, with Apple Home sessions and page loads logged beside it, and any allocation that fails.
 
 ### Bring-up checklist
 

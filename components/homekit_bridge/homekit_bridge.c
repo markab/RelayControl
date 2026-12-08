@@ -19,6 +19,7 @@
 #include "control.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "hap.h"
 #include "hap_apple_chars.h"
 #include "hap_apple_servs.h"
@@ -154,10 +155,16 @@ static int identify(hap_acc_t *ha)
 /* Bump the configuration number when the services or their names differ from last start. */
 static void hap_event(hap_event_t event, void *data)
 {
-    (void)data;
     if (event == HAP_EVENT_PAIRING_MODE_TIMED_OUT) {
         s_pairing_closed = true;
         ESP_LOGI(TAG, "pairing closed after 10 minutes; the web page's Apple Home tab reopens it");
+    } else if (event == HAP_EVENT_CTRL_CONNECTED || event == HAP_EVENT_CTRL_DISCONNECTED) {
+        /* Each Apple device (a home hub, a phone) holds its own encrypted session. */
+        ESP_LOGI(TAG, "Apple Home controller %s %s (free memory %u KB)", data ? (const char *)data : "?",
+                 event == HAP_EVENT_CTRL_CONNECTED ? "connected" : "disconnecting",
+                 (unsigned)(esp_get_free_heap_size() / 1024));
+    } else if (event == HAP_EVENT_PAIRING_STARTED) {
+        ESP_LOGI(TAG, "Apple Home pairing started");
     }
 }
 

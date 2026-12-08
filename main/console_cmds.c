@@ -11,6 +11,8 @@
 #include "esp_console.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_mac.h"
 #include "esp_system.h"
 #include "indicators.h"
@@ -188,6 +190,36 @@ static int cmd_restart(int argc, char **argv)
     return 0;
 }
 
+/* Each task's stack headroom: the least free stack it has had since start-up. A big
+ * number means its stack could be smaller, which frees that much memory. */
+static int cmp_free(const void *a, const void *b)
+{
+    const TaskStatus_t *x = a, *y = b;
+    return (int)x->usStackHighWaterMark - (int)y->usStackHighWaterMark;
+}
+
+static int cmd_tasks(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    UBaseType_t n = uxTaskGetNumberOfTasks() + 4;
+    TaskStatus_t *t = calloc(n, sizeof(*t));
+    if (!t) {
+        printf("out of memory\n");
+        return 1;
+    }
+    n = uxTaskGetSystemState(t, n, NULL);
+    qsort(t, n, sizeof(*t), cmp_free);
+    printf("%-16s %4s %10s\n", "task", "prio", "stack free");
+    for (UBaseType_t i = 0; i < n; i++) {
+        printf("%-16s %4u %10u\n", t[i].pcTaskName, (unsigned)t[i].uxCurrentPriority,
+               (unsigned)t[i].usStackHighWaterMark);
+    }
+    printf("%u tasks; stack free is the least since start-up, in bytes\n", (unsigned)n);
+    free(t);
+    return 0;
+}
+
 void console_cmds_register(void)
 {
     const esp_console_cmd_t cmds[] = {
@@ -196,6 +228,7 @@ void console_cmds_register(void)
         {.command = "door", .help = "door open|close|stop|status", .func = cmd_door},
         {.command = "status", .help = "door and relay state", .func = cmd_status},
         {.command = "info", .help = "firmware, chip, flash, heap, MAC", .func = cmd_info},
+        {.command = "tasks", .help = "each task's least free stack since start-up", .func = cmd_tasks},
         {.command = "wifi", .help = "wifi: saved network, why it last failed, and what a scan hears", .func = cmd_wifi},
         {.command = "identify", .help = "blink the LED and beep", .func = cmd_identify},
         {.command = "beep", .help = "beep [hz] [ms]", .func = cmd_beep},

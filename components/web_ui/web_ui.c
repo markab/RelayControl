@@ -43,6 +43,8 @@ static void common_headers(httpd_req_t *req)
 
 static esp_err_t static_handler(httpd_req_t *req)
 {
+    /* Page loads only (the API is polled): a phone's captive-portal check shows here too. */
+    ESP_LOGI(TAG, "page %.48s (free memory %u KB)", req->uri, (unsigned)(esp_get_free_heap_size() / 1024));
     common_headers(req);
     const uint8_t *start = NULL, *end = NULL;
     const char *type = NULL;

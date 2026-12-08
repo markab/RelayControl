@@ -17,6 +17,9 @@
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_console.h"
+#include "esp_heap_caps.h"
+#include "esp_rom_sys.h"
+#include "esp_system.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
@@ -86,6 +89,41 @@ static void start_self_test(void)
     }
 }
 
+/* Memory watch: logs each new low of free memory, 2 KB at a time once start-up has
+ * settled, so the log shows what was going on when memory ran shortest. */
+#define MEM_WATCH_AFTER_TICKS 200 /* 10 s of 50 ms ticks */
+#define MEM_WATCH_STEP (2 * 1024)
+
+static void mem_watch(uint32_t tick)
+{
+    static size_t reported;
+    if (tick < MEM_WATCH_AFTER_TICKS) {
+        return;
+    }
+    size_t low = esp_get_minimum_free_heap_size();
+    if (reported && low + MEM_WATCH_STEP > reported) {
+        return;
+    }
+    if (reported) {
+        ESP_LOGW("mem", "new low: %u KB (free now %u KB, largest block %u KB)", (unsigned)(low / 1024),
+                 (unsigned)(esp_get_free_heap_size() / 1024),
+                 (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
+    } else {
+        ESP_LOGI("mem", "after start-up: low %u KB, free %u KB", (unsigned)(low / 1024),
+                 (unsigned)(esp_get_free_heap_size() / 1024));
+    }
+    reported = low;
+}
+
+/* A failed allocation, which is what running out of memory looks like. Plain ROM
+ * printing: this can run where logging isn't safe. */
+static void alloc_failed(size_t size, uint32_t caps, const char *function)
+{
+    esp_rom_printf("mem: couldn't allocate %u bytes (caps 0x%x) in %s; largest block %u\n", (unsigned)size,
+                   (unsigned)caps, function ? function : "?",
+                   (unsigned)heap_caps_get_largest_free_block(caps));
+}
+
 /* Status LED and BOOT button. BOOT held for 5 s starts the setup network for 15 minutes
  * (one high beep); held on to 10 s it also forgets the saved Wi-Fi, keeping the setup
  * network on until a new one joins (two low beeps). The admin password and pairings stay.
@@ -122,6 +160,9 @@ static void status_task(void *arg)
             held = 0;
             fired = forgot = false;
         }
+        if (tick % 10 == 0) {
+            mem_watch(tick);
+        }
         if (tick % 10 || indicators_identifying()) {
             continue;
         }
@@ -156,6 +197,7 @@ void app_main(void)
 {
     /* Relays first: drive every output to its safe (off) level before anything else. */
     ESP_ERROR_CHECK(control_init());
+    heap_caps_register_failed_alloc_callback(alloc_failed);
 
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
