@@ -36,7 +36,9 @@ static bool s_services_started;
 static char s_host[33], s_instance[65];
 static bool s_delegate_added;
 static net_scan_hook_t s_scan_hook;
-static uint8_t s_fail_reason; /* why the last attempt to join failed; 0 once connected */
+static uint8_t s_fail_reason;
+static volatile bool s_testing;        /* console "wifi join" is running */
+static volatile uint8_t s_test_reason; /* its disconnect reason, 0 until one comes */ /* why the last attempt to join failed; 0 once connected */
 
 /* What a failed join means, in the words the Wi-Fi tab shows. */
 static const char *fail_text(uint8_t reason)
@@ -167,6 +169,10 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
         xSemaphoreTake(s_lock, portMAX_DELAY);
         const wifi_event_sta_disconnected_t *ev = data;
+        if (s_testing) {
+            s_test_reason = ev->reason;
+            return;
+        }
         bool was = s_connected;
         s_connected = false;
         bool changed = !was && ev->reason != s_fail_reason;
@@ -509,4 +515,78 @@ void net_print_wifi(void)
                strncmp((const char *)recs[i].ssid, st.ssid, sizeof(recs[i].ssid)) == 0 ? "  <- saved" : "");
     }
     free(recs);
+}
+
+static void print_config(const wifi_config_t *c)
+{
+    size_t n = strnlen((const char *)c->sta.ssid, sizeof(c->sta.ssid));
+    printf("config: ssid %u bytes:", (unsigned)n);
+    for (size_t i = 0; i < n; i++) {
+        printf(" %02x", c->sta.ssid[i]);
+    }
+    printf("\n        password %u chars, channel %u, bssid_set %u, scan %s, sort %s\n",
+           (unsigned)strnlen((const char *)c->sta.password, sizeof(c->sta.password)), c->sta.channel,
+           c->sta.bssid_set, c->sta.scan_method == WIFI_ALL_CHANNEL_SCAN ? "all" : "fast",
+           c->sta.sort_method == WIFI_CONNECT_AP_BY_SIGNAL ? "signal" : "security");
+    printf("        threshold %s rssi %d, pmf capable %u required %u, sae_pwe_h2e %u, retries %u\n",
+           auth_name(c->sta.threshold.authmode), c->sta.threshold.rssi, c->sta.pmf_cfg.capable,
+           c->sta.pmf_cfg.required, c->sta.sae_pwe_h2e, c->sta.failure_retry_cnt);
+}
+
+void net_test_join(uint8_t channel)
+{
+    if (s_scan_hook) {
+        s_scan_hook(true);
+    }
+    esp_timer_stop(s_reconnect_timer);
+    s_testing = true;
+    esp_wifi_disconnect();
+    vTaskDelay(pdMS_TO_TICKS(500));
+
+    wifi_config_t saved = {0}, c;
+    esp_wifi_get_config(WIFI_IF_STA, &saved);
+    print_config(&saved);
+    c = saved;
+    if (channel) {
+        c.sta.channel = channel;
+        c.sta.scan_method = WIFI_FAST_SCAN;
+        esp_wifi_set_config(WIFI_IF_STA, &c);
+        printf("trying channel %u only\n", channel);
+    }
+    s_test_reason = 0;
+    int64_t t0 = esp_timer_get_time();
+    esp_err_t err = esp_wifi_connect();
+    printf("esp_wifi_connect: %s\n", esp_err_to_name(err));
+    int ms = 0;
+    while (err == ESP_OK && ms < 20000 && !s_test_reason) {
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        bool up = s_connected;
+        xSemaphoreGive(s_lock);
+        if (up) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+        ms += 100;
+    }
+    int took = (int)((esp_timer_get_time() - t0) / 1000);
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool up = s_connected;
+    xSemaphoreGive(s_lock);
+    if (up) {
+        printf("joined in %d ms\n", took);
+    } else if (s_test_reason) {
+        printf("failed after %d ms: %s (reason %u)\n", took, fail_text(s_test_reason), s_test_reason);
+    } else {
+        printf("no result after %d ms\n", took);
+    }
+    if (channel) {
+        esp_wifi_set_config(WIFI_IF_STA, &saved);
+    }
+    s_testing = false;
+    if (s_scan_hook) {
+        s_scan_hook(false);
+    }
+    if (!up && net_provisioned()) {
+        esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
+    }
 }

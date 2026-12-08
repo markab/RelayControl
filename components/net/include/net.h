@@ -54,6 +54,10 @@ void net_set_scan_hook(net_scan_hook_t hook);
 /* USB console: the saved network, why it last failed, and everything a scan hears
  * (signal, channel, security, access point). */
 void net_print_wifi(void);
+/* USB console: prints the saved station config, then one connection attempt with
+ * Matter's and net's own retries paused, and its result. channel 0 searches as
+ * configured; 1-13 tries only that channel. */
+void net_test_join(uint8_t channel);
 /* Saves and connects. password NULL keeps the saved one if ssid is unchanged. */
 esp_err_t net_set_wifi(const char *ssid, const char *password);
 esp_err_t net_set_hostname(const char *hostname, const char *instance_name);
