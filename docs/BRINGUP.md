@@ -254,6 +254,7 @@ The image is `dist/esp32s3-relay-6ch/firmware.bin`. `dist/` is ignored by git.
 
 1. **Wi‑Fi drop:** restart the router, or switch off the access point for a minute.
    - [ ] The controller reconnects by itself, and Apple Home, Alexa and the web page work again within a minute or two.
+   - [ ] Leave the access point off for more than 2 minutes: the log shows `Wi-Fi down for 2 minutes` and the setup network comes on (LED blinks blue). When the access point is back, the controller rejoins and the setup network goes off (`setup network off`), unless a phone is on it.
 2. **Power cut:** unplug the board for 10 s.
    - [ ] No relay clicks during start-up.
    - [ ] The door state comes back as closed (without sensors it assumes closed), and both apps work.

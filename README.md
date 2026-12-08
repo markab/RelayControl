@@ -96,6 +96,8 @@ Adding it to Alexa or Google first also works: Matter pairing over Bluetooth giv
 
 Holding the board's **BOOT** button for 5 seconds (one beep) starts the setup network again, for 15 minutes, and keeps the saved Wi‑Fi. Holding it on to 10 seconds (two lower beeps) also forgets the saved Wi‑Fi, and the setup network then stays on until a new network joins. Either way the admin password, relay roles and Apple Home and Matter pairings are kept; a full reset is on the Firmware tab.
 
+If the controller can't reach its Wi‑Fi for 2 minutes, for example after switching it to a network that doesn't work, it turns the setup network on by itself and keeps it on until Wi‑Fi is back. It keeps trying the saved network meanwhile, and closes the setup network as soon as it rejoins, unless someone is using it.
+
 ## The web page
 
 Minimal and quick, served by the controller itself with nothing loaded from the internet.
@@ -135,7 +137,7 @@ Until the first release is published, **Check for update** says there isn't one 
 - **Wrong passwords** lock login out after 5 attempts from the same device, for 30 seconds at first, doubling up to 15 minutes. Other devices can still log in.
 - **Firmware** must be signed with the project's key ([docs/RELEASING.md](docs/RELEASING.md)).
 - **HomeKit and Matter** pair with a per-controller secret and encrypt all their traffic.
-- The **setup network** only runs when the controller isn't set up, or after a 5-second BOOT press, and closes after 15 minutes (a 10-second press, which forgets the Wi‑Fi, keeps it on until a network joins).
+- The **setup network** only runs when the controller isn't set up, after a BOOT press, or after its Wi‑Fi has been down for 2 minutes. A 5-second press closes it after 15 minutes; otherwise it closes once Wi‑Fi is back. It uses WPA2 with a per-controller password.
 
 The web page is plain HTTP on your home network. Keep the controller on a network you trust, and keep its box somewhere secure: anyone with physical access can re-flash it over USB.
 

@@ -23,6 +23,7 @@
 static const char *TAG = "net";
 
 #define AP_GRACE_MINUTES 15
+#define FALLBACK_US (120LL * 1000 * 1000) /* offline this long: setup network on */
 #define RECONNECT_DELAY_US (10 * 1000 * 1000)
 
 static esp_netif_t *s_sta, *s_ap;
@@ -32,7 +33,8 @@ static esp_ip4_addr_t s_ip;
 static bool s_ap_active;
 static bool s_ap_until_connected;
 static char s_ap_ssid[33];
-static esp_timer_handle_t s_ap_timer, s_reconnect_timer;
+static esp_timer_handle_t s_ap_timer, s_reconnect_timer, s_fallback_timer;
+static bool s_ap_fallback; /* the setup network came on because Wi-Fi was down */
 static bool s_services_started;
 static char s_host[33], s_instance[65];
 static bool s_delegate_added;
@@ -121,6 +123,19 @@ static void ap_timer_cb(void *arg)
     net_setup_ap_stop();
 }
 
+/* Wi-Fi has been down for 2 minutes (a wrong network saved, say): put the setup
+ * network on until it's back, so the controller can always be reached. */
+static void fallback_cb(void *arg)
+{
+    if (s_ap_active || s_connected || !net_provisioned()) {
+        return;
+    }
+    ESP_LOGW(TAG, "Wi-Fi down for 2 minutes");
+    if (net_setup_ap_start(0) == ESP_OK) {
+        s_ap_fallback = true;
+    }
+}
+
 esp_err_t net_setup_ap_start(uint32_t minutes)
 {
     const rc_identity_t *id = identity_get();
@@ -143,7 +158,9 @@ esp_err_t net_setup_ap_start(uint32_t minutes)
         return err;
     }
     s_ap_active = true;
+    s_ap_fallback = false;
     esp_timer_stop(s_ap_timer);
+    esp_timer_stop(s_fallback_timer);
     s_ap_until_connected = minutes == 0;
     if (minutes) {
         esp_timer_start_once(s_ap_timer, (uint64_t)minutes * 60 * 1000000);
@@ -160,6 +177,7 @@ void net_setup_ap_stop(void)
     esp_timer_stop(s_ap_timer);
     s_ap_active = false;
     s_ap_until_connected = false;
+    s_ap_fallback = false;
     s_ap_clients = 0;
     sta_pause(false);
     esp_wifi_set_mode(WIFI_MODE_STA);
@@ -225,6 +243,9 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         if (!s_sta_paused) {
             esp_timer_start_once(s_reconnect_timer, RECONNECT_DELAY_US);
         }
+        if (!s_ap_active && !esp_timer_is_active(s_fallback_timer)) {
+            esp_timer_start_once(s_fallback_timer, FALLBACK_US);
+        }
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
         if (++s_ap_clients == 1) {
             sta_pause(true);
@@ -242,7 +263,10 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
         mdns_update_locked();
         xSemaphoreGive(s_lock);
         ESP_LOGI(TAG, "Wi-Fi connected: " IPSTR " (http://%s.local)", IP2STR(&ev->ip_info.ip), s_host);
-        if (s_ap_active && s_ap_until_connected) {
+        esp_timer_stop(s_fallback_timer);
+        if (s_ap_active && s_ap_fallback && s_ap_clients == 0) {
+            net_setup_ap_stop(); /* Wi-Fi is back and nobody used the setup network */
+        } else if (s_ap_active && s_ap_until_connected) {
             /* Set up from the setup network: leave it a while, so the page can follow. */
             s_ap_until_connected = false;
             esp_timer_start_once(s_ap_timer, (uint64_t)AP_GRACE_MINUTES * 60 * 1000000);
@@ -283,6 +307,8 @@ esp_err_t net_init(const char *hostname)
     esp_timer_create(&ta, &s_ap_timer);
     const esp_timer_create_args_t tr = {.callback = reconnect_cb, .name = "wifi_retry"};
     esp_timer_create(&tr, &s_reconnect_timer);
+    const esp_timer_create_args_t tf = {.callback = fallback_cb, .name = "wifi_fallback"};
+    esp_timer_create(&tf, &s_fallback_timer);
 
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     /* A network saved by an earlier version, or by Matter pairing, gets the same search. */
