@@ -195,13 +195,17 @@ Still nothing wired. Listen for the relay clicks and watch each channel's LED.
 Memory is the biggest open risk, with HomeKit, Matter and the web page all running. With both apps paired:
 
 1. Use everything for a few minutes: open and close the door from Apple Home, Alexa and the web page, and keep the web page open on two devices.
-2. Run `info`:
-   - [ ] free heap: ___ KB, min: ___ KB.
-   - [ ] **Min stays above about 40 KB.** Below about 20 KB, failures get likely (a TLS update check, a second login, a Matter re-pair) and something needs to change before a release.
-3. Leave it running overnight and run `info` again in the morning.
+2. Also hold BOOT for 5 s and join the setup network from a phone for a minute, and press **Check for update** on the Firmware tab: these are the heaviest moments.
+3. Run `info`:
+   - [ ] free heap: ___ KB, min: ___ KB, largest block: ___ KB.
+   - [ ] **Pass: min above 40 KB and largest block above 24 KB.** Below about 20 KB, failures get likely (a TLS update check, a second login, a Matter re-pair) and something needs to change before a release.
+   - [ ] The log has no `mem: couldn't allocate` line. Each `mem: new low` line shows what ran just before it.
+4. Leave it running overnight and run `info` again in the morning.
    - [ ] No unexpected restarts (`uptime` on the Control tab), and min hasn't kept falling.
 
-If `flash-id` showed PSRAM on the chip, turning it on in the build would give plenty of headroom. Note it either way.
+`tasks` lists each task's least free stack since start-up, for sizing stacks.
+
+Matter turns Bluetooth off and gives its memory back once Alexa (or any Matter app) has paired, so free memory rises by about 60 KB after pairing. Measure both before and after.
 
 ## 9. Updates and rollback
 
@@ -280,18 +284,18 @@ Fill this in as you go. It decides what's fixed before the release.
 
 | Check | Result |
 |---|---|
-| Serial port name | |
-| Chip revision, flash size, PSRAM | |
-| Relays active-high? | |
+| Serial port name | `/dev/cu.usbmodem*`: native USB Serial/JTAG (needs a data cable) |
+| Chip revision, flash size, PSRAM | ESP32-S3 rev 0.2, 16 MB flash (8 MB used), no PSRAM |
+| Relays active-high? | Yes |
 | CH5 and CH6 blip at boot? | |
 | Opener stops with the same or the opposite button | |
 | Travel time open / close (s) | |
 | Pulse length that works (ms) | |
-| Free heap / min: baseline (stage 2) | |
-| Free heap / min: on Wi‑Fi (stage 5) | |
-| Free heap / min: both apps paired (stage 8) | |
+| Free heap / min: baseline (stage 2) | 57 / 52 KB, before the memory settings |
+| Free heap / min: on Wi‑Fi (stage 5) | 60 / 48 KB before the memory settings (3196970); 95 / 72 KB after, with Apple Home and web page use |
+| Free heap / min: both apps paired (stage 8) | 157 / 108 KB, largest block 76 KB, including setup network with a phone on it and an update check (f73f2b5). The update check is the low point: about 40 KB for the TLS connection |
 | Free heap / min: next morning | |
-| Alexa pairing with the test certificate | |
+| Alexa pairing with the test certificate | Pairs |
 | What Alexa says when open is blocked | |
 | Updates and rollback (stage 9) | |
-| Anything else that went wrong | |
+| Anything else that went wrong | Home Wi‑Fi didn't join: its name ended in a space, which the page trimmed (fixed in 3a3f56a). Apple TV hub on another VLAN needed TCP 51826 allowed to the controller |
