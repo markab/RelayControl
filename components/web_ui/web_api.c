@@ -295,10 +295,11 @@ cJSON *api_wifi_set(web_req_t *r)
 {
     const char *ssid = str_item(r->body, "ssid");
     const cJSON *pw = cJSON_GetObjectItem(r->body, "password");
+    /* Not trimmed: a network's name can start or end with a space, and joining needs
+     * every byte. */
     char buf[40] = "";
     if (ssid && strlen(ssid) < sizeof(buf)) {
         strlcpy(buf, ssid, sizeof(buf));
-        trim(buf);
     }
     if (!buf[0] || strlen(buf) > 32) {
         return web_fail(r, 400, "Network name must be 1 to 32 bytes");

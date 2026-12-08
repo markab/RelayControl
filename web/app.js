@@ -477,7 +477,7 @@ $("#wifi-form").addEventListener("submit", e => {
     const f = e.target;
     if (!confirm(`Switch the controller to “${f.ssid.value}”? This page will lose its connection while it reconnects.`)) return;
     busy(f, async () => {
-        const body = { ssid: f.ssid.value.trim() };
+        const body = { ssid: f.ssid.value }; // untrimmed: a name can end in a space
         if (f.password.value) body.password = f.password.value;
         await api("wifi", body);
         f.password.value = "";

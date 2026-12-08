@@ -189,6 +189,9 @@ test("Wi-Fi and device name", async () => {
     assert.equal((await call("/api/wifi", { body: { ssid: "X", password: "short" } })).status, 400);
     assert.equal((await call("/api/wifi", { body: { ssid: "Garage AP", password: "longenough" } })).json.reconnecting, true);
     assert.equal((await call("/api/wifi")).json.ssid, "Garage AP");
+    // A name ending in a space is kept whole: trimming it made a real network unjoinable.
+    assert.equal((await call("/api/wifi", { body: { ssid: "Garage AP ", password: "longenough" } })).json.reconnecting, true);
+    assert.equal((await call("/api/wifi")).json.ssid, "Garage AP ");
     assert.equal((await call("/api/device", { body: { hostname: "-bad" } })).status, 400);
     assert.equal((await call("/api/device", { body: { name: "Garage Left", hostname: "garage-left" } })).status, 200);
     const w = (await call("/api/wifi")).json;

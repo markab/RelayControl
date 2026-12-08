@@ -116,7 +116,7 @@ Everything below requires a session.
 |---|---|---|
 | `GET /api/wifi` | | `{"ssid", "connected", "ip", "rssi", "error", "hostname", "name"}`. `error` says why joining the network failed ("Wrong password?"), or is null. The password is never returned. |
 | `GET /api/wifi/scan` | | `{"networks": [{"ssid", "rssi", "secure"}]}`, strongest first. 409 if the radio couldn't scan just then. |
-| `POST /api/wifi` | `{"ssid", "password"?}` | Saves and reconnects: `{"reconnecting": true}`. If `password` is omitted and the SSID is unchanged, the stored one is kept. |
+| `POST /api/wifi` | `{"ssid", "password"?}` | Saves and reconnects: `{"reconnecting": true}`. `ssid` is used exactly as sent, without trimming, since a network name can start or end with a space. If `password` is omitted and the SSID is unchanged, the stored one is kept. |
 | `POST /api/device` | `{"name"?, "hostname"?}` | Name 1–32 characters. Hostname is 1–32 of `a-z 0-9 -`, not starting or ending with `-`. |
 
 ## Apple Home and Matter

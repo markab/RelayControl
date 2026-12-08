@@ -270,7 +270,7 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         },
 
         "POST wifi": ({ body }) => {
-            const ssid = typeof body.ssid === "string" ? body.ssid.trim() : "";
+            const ssid = typeof body.ssid === "string" ? body.ssid : ""; // untrimmed, like the firmware
             if (!ssid || Buffer.byteLength(ssid) > 32) throw new HttpError(400, "Network name must be 1 to 32 bytes");
             if (body.password !== undefined && (typeof body.password !== "string" || body.password.length < 8 || body.password.length > 63)) {
                 throw new HttpError(400, "Wi‑Fi passwords are 8 to 63 characters");

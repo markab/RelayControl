@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/time.h>
 #include <time.h>
 
@@ -579,6 +580,28 @@ static const char *cipher_name(wifi_cipher_type_t c)
     }
 }
 
+/* The same name apart from case or spaces at either end: a saved name that would
+ * never match, as when a page trimmed it. */
+static bool near_name(const char *a, const char *b)
+{
+    while (*a == ' ') a++;
+    while (*b == ' ') b++;
+    size_t na = strlen(a), nb = strlen(b);
+    while (na && a[na - 1] == ' ') na--;
+    while (nb && b[nb - 1] == ' ') nb--;
+    return na == nb && strncasecmp(a, b, na) == 0;
+}
+
+static void print_ssid_bytes(const char *label, const uint8_t *ssid)
+{
+    size_t n = strnlen((const char *)ssid, 32);
+    printf("%s \"%.*s\", %u bytes:", label, (int)n, (const char *)ssid, (unsigned)n);
+    for (size_t i = 0; i < n; i++) {
+        printf(" %02x", ssid[i]);
+    }
+    printf("\n");
+}
+
 void net_print_wifi(void)
 {
     net_status_t st;
@@ -615,6 +638,16 @@ void net_print_wifi(void)
                r->ssid[0] ? (const char *)r->ssid : "(hidden)", r->rssi, r->primary, auth_name(r->authmode),
                cipher_name(r->pairwise_cipher), cipher_name(r->group_cipher), modes, b[0], b[1], b[2], b[3], b[4],
                b[5], strncmp((const char *)r->ssid, st.ssid, sizeof(r->ssid)) == 0 ? "  <- saved" : "");
+    }
+    bool warned = false;
+    for (int i = 0; i < n && !warned; i++) {
+        const char *s = (const char *)recs[i].ssid;
+        if (st.ssid[0] && strncmp(s, st.ssid, sizeof(recs[i].ssid)) != 0 && near_name(s, st.ssid)) {
+            printf("the saved name differs from a network heard here, so joining can't find it:\n");
+            print_ssid_bytes("  saved", (const uint8_t *)st.ssid);
+            print_ssid_bytes("  heard", recs[i].ssid);
+            warned = true;
+        }
     }
     free(recs);
 }
