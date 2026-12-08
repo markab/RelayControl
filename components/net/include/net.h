@@ -63,7 +63,8 @@ void net_print_wifi(void);
 void net_test_join(uint8_t channel, bool plain, bool pin_ap, bool no_wpa3_compat);
 /* USB console: Wi-Fi modem power save (on by default; Bluetooth needs it on). */
 void net_set_power_save(bool on);
-/* Saves and connects. password NULL keeps the saved one if ssid is unchanged. */
+/* Saves and connects. password NULL keeps the saved one if ssid is unchanged. Blocks
+ * for up to about 5 s while a connection attempt finishes: not from the esp_timer task. */
 esp_err_t net_set_wifi(const char *ssid, const char *password);
 esp_err_t net_set_hostname(const char *hostname, const char *instance_name);
 /* Forgets the Wi-Fi network (factory reset). */

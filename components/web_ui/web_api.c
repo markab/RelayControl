@@ -10,6 +10,8 @@
 #include "esp_ota_ops.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "homekit_bridge.h"
 #include "identity.h"
 #include "indicators.h"
@@ -259,10 +261,21 @@ cJSON *api_wifi_scan(web_req_t *r)
 static char s_new_ssid[33], s_new_pass[64];
 static bool s_new_has_pass;
 
-static void apply_wifi(void)
+static void apply_wifi_task(void *arg)
 {
+    (void)arg;
     net_set_wifi(s_new_ssid, s_new_has_pass ? s_new_pass : NULL);
     memset(s_new_pass, 0, sizeof(s_new_pass));
+    vTaskDelete(NULL);
+}
+
+/* Runs on the esp_timer task, which also ends relay pulses: hand the save, which can
+ * wait seconds for the radio, to a task of its own. */
+static void apply_wifi(void)
+{
+    if (xTaskCreate(apply_wifi_task, "wifi_set", 4096, NULL, 5, NULL) != pdPASS) {
+        memset(s_new_pass, 0, sizeof(s_new_pass));
+    }
 }
 
 static void trim(char *s)

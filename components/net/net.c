@@ -433,8 +433,28 @@ esp_err_t net_set_wifi(const char *ssid, const char *password)
     }
     c.sta.threshold.authmode = c.sta.password[0] ? WIFI_AUTH_WPA2_PSK : WIFI_AUTH_OPEN;
     sta_tune(&c);
-    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &c);
+    /* The driver refuses a new config while the station is connecting, which it keeps
+     * doing for a saved network that isn't there: stop that (Matter's retries too)
+     * and try again for a few seconds. */
+    if (s_scan_hook) {
+        s_scan_hook(true);
+    }
+    esp_timer_stop(s_reconnect_timer);
+    esp_err_t err = ESP_FAIL;
+    for (int attempt = 0; attempt < 20; attempt++) {
+        esp_wifi_disconnect();
+        err = esp_wifi_set_config(WIFI_IF_STA, &c);
+        if (err != ESP_ERR_WIFI_STATE) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(250));
+    }
+    if (s_scan_hook) {
+        s_scan_hook(false);
+    }
     if (err) {
+        ESP_LOGE(TAG, "couldn't save Wi-Fi \"%s\": %s", ssid, esp_err_to_name(err));
+        esp_timer_start_once(s_reconnect_timer, 1000 * 1000);
         return err;
     }
     ESP_LOGI(TAG, "Wi-Fi set to \"%s\"; reconnecting", ssid);
