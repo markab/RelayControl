@@ -89,6 +89,10 @@ table.relays td:first-child { white-space: nowrap; padding-top: .9rem; }
 table.relays input[type=number] { width: 6rem; }
 table.relays select { min-width: 10.5rem; }
 .warn-note { display: block; color: var(--warn); font-size: .75rem; }
+.role-help { display: block; color: var(--muted); font-size: .75rem; margin-top: .25rem; max-width: 22rem; }
+.na { color: var(--muted); }
+fieldset.plain { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset.plain:disabled { opacity: .5; }
 @media (max-width: 640px) {
   table.relays thead { display: none; }
   table.relays, table.relays tbody, table.relays tr, table.relays td { display: block; width: 100%; }

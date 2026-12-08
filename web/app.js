@@ -129,6 +129,38 @@ const ROLE_LABEL = {
     unused: "Unused",
 };
 
+// What each role becomes, under its menu on the Relays tab.
+const ROLE_HELP = {
+    door_open: "Opens the garage door. With a “Door: close” relay it makes one Garage Door in Apple Home and an open/close cover in Alexa.",
+    door_close: "Closes the garage door. Pairs with the “Door: open” relay.",
+    momentary: "Clicks on for its pulse, then off: a gate or another opener. A switch that turns itself off in both apps.",
+    switch: "Stays on until turned off. A switch in Apple Home, a plug in Alexa.",
+    light: "Stays on until turned off. A light in both apps.",
+    unused: "Never switches on, and isn't shown in the apps.",
+};
+
+// Says which relays drive the door, or that there's none, and greys out the door
+// settings when they do nothing.
+function syncDoorStatus() {
+    const f = $("#relays-form");
+    const chans = (relayCfg?.channels || []).map(c => c.ch);
+    const withRole = role => chans.filter(ch => f[`role_${ch}`]?.value === role);
+    const open = withRole("door_open"), close = withRole("door_close");
+    let text, ok = false;
+    if (!open.length && !close.length) {
+        text = "No relay is set to a door job, so there's no garage door and these settings aren't used.";
+    } else if (open.length === 1 && close.length === 1) {
+        text = `The door opens with Relay ${open[0]} and closes with Relay ${close[0]}.`;
+        ok = true;
+    } else {
+        text = "A door needs exactly one relay set to “Door: open / up” and one to “Door: close / down”.";
+    }
+    const s = $("#door-status");
+    s.textContent = text;
+    s.className = ok ? "small" : "small muted";
+    $("#door-fields").disabled = !ok;
+}
+
 // QR matrix from the device → SVG. rows[y][x] === "1" is dark.
 function qrSvg(qr) {
     const NS = "http://www.w3.org/2000/svg";
@@ -374,19 +406,23 @@ function renderRelays(cfg) {
         const name = el("input", { name: `name_${c.ch}`, maxlength: "32", value: c.name, "aria-label": `Relay ${c.ch} name` });
         const pulse = el("input", { type: "number", name: `pulse_${c.ch}`, min: "100", max: "10000", step: "50",
             value: String(c.pulse_ms), "aria-label": `Relay ${c.ch} pulse length` });
+        const help = el("span", { class: "role-help" });
+        const na = el("span", { class: "na", title: "Only momentary buttons use their own pulse; the door has its own below." }, "—");
         const sync = () => {
             const r = role.value;
             name.disabled = r === "unused" || r.startsWith("door_");
             name.placeholder = name.disabled ? "" : "Required";
-            pulse.disabled = r !== "momentary";
+            pulse.hidden = pulse.disabled = r !== "momentary";
+            na.hidden = !pulse.hidden;
+            help.textContent = ROLE_HELP[r] || "";
         };
-        role.addEventListener("change", sync);
+        role.addEventListener("change", () => { sync(); syncDoorStatus(); });
         sync();
         return el("tr", {},
             el("td", {}, `Relay ${c.ch}`, c.ch >= 5 ? el("span", { class: "warn-note" }, "Boot pin: may click at power-up") : null),
-            el("td", { "data-label": "Role" }, role),
+            el("td", { "data-label": "Role" }, role, help),
             el("td", { "data-label": "Name in apps" }, name),
-            el("td", { "data-label": "Pulse (ms)" }, pulse));
+            el("td", { "data-label": "Pulse (ms)" }, pulse, na));
     }));
     const d = cfg.door;
     f.door_pulse_ms.value = d.pulse_ms;
@@ -398,6 +434,7 @@ function renderRelays(cfg) {
             ...(cfg.sensor_gpio_options || []).map(g => el("option", { value: String(g), selected: g === d[key] }, `GPIO ${g}`)));
         f[field].value = d[key] == null ? "" : String(d[key]);
     }
+    syncDoorStatus();
 }
 
 $("#relays-revert").addEventListener("click", () => relayCfg && renderRelays(relayCfg));

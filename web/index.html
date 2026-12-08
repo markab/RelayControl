@@ -92,7 +92,7 @@
   <section id="tab-relays" class="tab" role="tabpanel" hidden>
     <form id="relays-form" class="card">
       <h2>Relay roles</h2>
-      <p class="muted small">Give each relay a job. This decides what Apple Home and Alexa show. Changing which devices exist may mean removing and re-adding the controller in those apps.</p>
+      <p class="muted small">Give each relay a job. Each job becomes its own device in Apple Home and Alexa, named as you set here, except the two door jobs, which together make one garage door. Changing which devices exist may mean removing and re-adding the controller in those apps.</p>
       <div class="table-wrap">
         <table class="relays">
           <thead><tr><th>Relay</th><th>Role</th><th>Name in apps</th><th>Pulse (ms)</th></tr></thead>
@@ -101,6 +101,8 @@
       </div>
 
       <h3>Garage door</h3>
+      <p class="small" id="door-status" aria-live="polite"></p>
+      <fieldset class="plain" id="door-fields">
       <div class="grid">
         <label>Pulse length (ms) <input type="number" name="door_pulse_ms" min="100" max="2000" step="50" required></label>
         <label>Travel time (s) <input type="number" name="door_travel_s" min="3" max="120" step="1" required>
@@ -113,6 +115,7 @@
         <label>Closed sensor <select name="door_closed_sensor"></select></label>
         <label>Open sensor <select name="door_open_sensor"></select></label>
       </div>
+      </fieldset>
       <div class="row">
         <button class="primary" type="submit">Save</button>
         <button type="button" id="relays-revert">Revert</button>
