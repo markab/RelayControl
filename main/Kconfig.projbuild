@@ -37,14 +37,6 @@ menu "RelayControl"
         range 500 10000
         default 2000
 
-    config RC_HOMEKIT_ONLY
-        bool "HomeKit only: don't start Matter (Alexa, Google) or Bluetooth"
-        default n
-        help
-            For testing Wi-Fi without Bluetooth sharing the radio, or if memory is
-            too short for both. Off by default, and a build whose sdkconfig predates
-            this option also starts Matter.
-
     config RC_UPDATE_MANIFEST_URL
         string "Release manifest URL for online updates"
         default "https://markab.github.io/RelayControl/esp32s3-relay-6ch/manifest.json"
