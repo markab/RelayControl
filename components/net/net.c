@@ -329,11 +329,12 @@ static wifi_ap_record_t *scan_records(int *n)
         esp_wifi_disconnect();
         paused = true;
     }
-    /* Short dwell on each channel, and back to the home channel in between, so a phone on
-     * the setup network doesn't miss so many beacons that it drops off. */
+    /* Back to the home channel between channels, so a phone on the setup network doesn't
+     * miss so many beacons that it drops off. The time on each channel stays the
+     * default: with Bluetooth on (Matter), the driver refuses a scan that changes it and
+     * returns nothing. */
     wifi_scan_config_t sc = {
         .show_hidden = false,
-        .scan_time.active = {.min = 0, .max = 60},
         .home_chan_dwell_time = 100,
     };
     esp_err_t err = ESP_FAIL;
