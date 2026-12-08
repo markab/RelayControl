@@ -140,8 +140,9 @@ static int cmd_info(int argc, char **argv)
            (chip.features & CHIP_FEATURE_EMB_PSRAM) ? " embedded-PSRAM" : "");
     printf("flash: %lu MB\n", (unsigned long)(flash / (1024 * 1024)));
     printf("PSRAM in use: %u KB\n", (unsigned)(heap_caps_get_total_size(MALLOC_CAP_SPIRAM) / 1024));
-    printf("free heap: %u KB (min %u KB)\n", (unsigned)(esp_get_free_heap_size() / 1024),
-           (unsigned)(esp_get_minimum_free_heap_size() / 1024));
+    printf("free heap: %u KB (min %u KB, largest block %u KB)\n", (unsigned)(esp_get_free_heap_size() / 1024),
+           (unsigned)(esp_get_minimum_free_heap_size() / 1024),
+           (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
     printf("MAC: %02X:%02X:%02X:%02X:%02X:%02X  id: %02X%02X\n", mac[0], mac[1], mac[2], mac[3],
            mac[4], mac[5], mac[4], mac[5]);
     return 0;
