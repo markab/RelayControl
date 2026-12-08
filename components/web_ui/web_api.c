@@ -480,7 +480,8 @@ cJSON *api_matter_remove(web_req_t *r)
     if (!cJSON_IsNumber(idx)) {
         return web_fail(r, 404, "No such paired app");
     }
-    esp_err_t e = matter_bridge_remove_fabric(idx->valueint);
+    bool restarting;
+    esp_err_t e = matter_bridge_remove_fabric(idx->valueint, &restarting);
     if (e == ESP_ERR_NOT_FOUND) {
         return web_fail(r, 404, "No such paired app");
     }
@@ -488,7 +489,9 @@ cJSON *api_matter_remove(web_req_t *r)
         return web_fail(r, 409, "Couldn't remove it (%s)", esp_err_to_name(e));
     }
     ESP_LOGI(TAG, "removed Matter fabric %d", idx->valueint);
-    return cJSON_CreateObject();
+    cJSON *res = cJSON_CreateObject();
+    cJSON_AddBoolToObject(res, "reboot", restarting);
+    return res;
 }
 
 /* ---------- firmware ---------- */

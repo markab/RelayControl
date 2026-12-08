@@ -41,6 +41,8 @@
 
 #include "control.h"
 #include "esp_log.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 #include "identity.h"
 #include "indicators.h"
 #include "net.h"
@@ -70,6 +72,9 @@ static std::atomic<bool> s_sync_pending{false};
 /* False until the first sync after start-up: writes before that are Matter restoring
  * values (StartUpOnOff, saved attributes), never a command, and must not move a relay. */
 static bool s_ready;
+/* True once a Matter app has paired, at start-up or since. Matter then releases
+ * Bluetooth, so after the last pairing is removed only a restart brings it back. */
+static bool s_was_paired;
 static char s_manual[24], s_qr[40];
 
 /* ---------- commissioning data from identity.h ---------- */
@@ -417,12 +422,43 @@ static esp_err_t on_identify(identification::callback_type_t type, uint16_t ep, 
     return ESP_OK;
 }
 
+static void restart_cb(void *)
+{
+    esp_restart();
+}
+
+/* The last Matter app was removed (from Alexa, or on the web page): restart, so
+ * Bluetooth and the pairing window are back and the door can be added again. A pairing
+ * that never finished also removes its fabric, but Bluetooth is still on then. */
+static bool restart_if_unpaired(void)
+{
+    if (!s_was_paired || chip::Server::GetInstance().GetFabricTable().FabricCount() != 0) {
+        return false;
+    }
+    static esp_timer_handle_t t;
+    if (!t) {
+        const esp_timer_create_args_t a = {.callback = restart_cb, .name = "mt_restart"};
+        if (esp_timer_create(&a, &t) != ESP_OK) {
+            return false;
+        }
+        /* Long enough to answer the app (or the web page) first. */
+        esp_timer_start_once(t, 3 * 1000 * 1000);
+        ESP_LOGW(TAG, "no Matter apps left: restarting so the door can be paired again");
+    }
+    return true;
+}
+
 static void on_event(const ChipDeviceEvent *event, intptr_t)
 {
     switch (event->Type) {
     case chip::DeviceLayer::DeviceEventType::kCommissioningComplete:
         ESP_LOGI(TAG, "paired with a Matter app");
+        s_was_paired = true;
         on_change();
+        break;
+    case chip::DeviceLayer::DeviceEventType::kFabricRemoved:
+        ESP_LOGI(TAG, "a Matter app was removed");
+        restart_if_unpaired();
         break;
     case chip::DeviceLayer::DeviceEventType::kFailSafeTimerExpired:
         ESP_LOGW(TAG, "Matter pairing didn't finish");
@@ -604,6 +640,10 @@ esp_err_t matter_bridge_start(void)
         return err;
     }
     s_running = true;
+    {
+        lock::ScopedChipStackLock lock(portMAX_DELAY);
+        s_was_paired = chip::Server::GetInstance().GetFabricTable().FabricCount() > 0;
+    }
     net_set_scan_hook(scan_hook);
     control_add_listener(on_change);
     on_change();
@@ -656,8 +696,11 @@ esp_err_t matter_bridge_open_window(void)
     return e == CHIP_NO_ERROR ? ESP_OK : ESP_FAIL;
 }
 
-esp_err_t matter_bridge_remove_fabric(int fabric_index)
+esp_err_t matter_bridge_remove_fabric(int fabric_index, bool *restarting)
 {
+    if (restarting) {
+        *restarting = false;
+    }
     if (!s_running || fabric_index < 1 || fabric_index > 254) {
         return ESP_ERR_NOT_FOUND;
     }
@@ -666,7 +709,13 @@ esp_err_t matter_bridge_remove_fabric(int fabric_index)
     if (!ft.FindFabricWithIndex((chip::FabricIndex)fabric_index)) {
         return ESP_ERR_NOT_FOUND;
     }
-    return ft.Delete((chip::FabricIndex)fabric_index) == CHIP_NO_ERROR ? ESP_OK : ESP_FAIL;
+    if (ft.Delete((chip::FabricIndex)fabric_index) != CHIP_NO_ERROR) {
+        return ESP_FAIL;
+    }
+    if (restarting) {
+        *restarting = restart_if_unpaired();
+    }
+    return ESP_OK;
 }
 
 void matter_bridge_set_allow_open(bool allow)

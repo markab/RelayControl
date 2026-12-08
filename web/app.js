@@ -609,7 +609,11 @@ const vendorName = id => VENDORS[id] ?? `Vendor 0x${id.toString(16).toUpperCase(
 function removeFabric(btn, fb) {
     if (!confirm(`Remove ${fb.label || vendorName(fb.vendor_id)}? It will no longer control this door.`)) return;
     busy(btn, async () => {
-        await api("matter/remove", { fabric_index: fb.index });
+        const r = await api("matter/remove", { fabric_index: fb.index });
+        if (r.reboot) {
+            toast("Removed. No Matter apps are left, so the controller restarts, ready to be added again.");
+            return waitForRestart();
+        }
         await loadPairing();
         toast("Removed.");
     });

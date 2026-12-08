@@ -37,8 +37,9 @@ esp_err_t matter_bridge_start(void);
 void matter_bridge_info(matter_info_t *out);
 /* A 15-minute pairing window, to add another app (multi-admin). */
 esp_err_t matter_bridge_open_window(void);
-/* ESP_ERR_NOT_FOUND if there is no such fabric. */
-esp_err_t matter_bridge_remove_fabric(int fabric_index);
+/* ESP_ERR_NOT_FOUND if there is no such fabric. *restarting: it was the last one, so the
+ * controller restarts in 3 s to bring back Bluetooth pairing. */
+esp_err_t matter_bridge_remove_fabric(int fabric_index, bool *restarting);
 void matter_bridge_set_allow_open(bool allow);
 
 #ifdef __cplusplus

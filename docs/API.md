@@ -143,7 +143,7 @@ An unpaired controller stops advertising to Apple Home 10 minutes after it start
 | `POST /api/homekit/reset` | | Removes all HomeKit pairings; the device can be added again. The controller returns `{"reboot": true}` and restarts a second later (the HomeKit SDK does). |
 | `POST /api/matter` | `{"allow_open"?, "type"?: "window" \| "closure"}` | `allow_open` applies immediately. `type` applies after a restart and needs re-pairing. `closure` is the Matter 1.5 Closure device tagged as a garage door; Alexa pairs it but doesn't show the door (tested 2026-12-08), so `window` stays the default. |
 | `POST /api/matter/window` | | Opens a 15-minute pairing window, to add a second app (multi-admin). |
-| `POST /api/matter/remove` | `{"fabric_index"}` | Removes one paired app. |
+| `POST /api/matter/remove` | `{"fabric_index"}` | Removes one paired app. Answers `{"reboot": true}` when it was the last one: the controller restarts in 3 s so it can be paired again over Bluetooth. Removing the last app from Alexa itself restarts it too. |
 
 ## Firmware and maintenance
 
