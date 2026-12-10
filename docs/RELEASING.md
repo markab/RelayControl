@@ -87,7 +87,9 @@ Firmware work happens on `develop`, which builds in CI but publishes nothing. It
 idf.py build && tools/package_release.sh
 ```
 
-This writes `dist/esp32s3-relay-6ch/` with `firmware.bin` (signed), `merged.bin` and `manifest.json`. `merged.bin` is the whole flash from offset 0 (bootloader 0x0, partition table 0x8000, OTA data 0x19000, app 0x30000), with offsets taken from the build's `flasher_args.json`.
+This writes `dist/esp32s3-relay-6ch/` with `firmware.bin` (signed), `bootloader.bin`, `partition-table.bin`, `otadata.bin`, `merged.bin` and `manifest.json`, with offsets taken from the build's `flasher_args.json` (bootloader 0x0, partition table 0x8000, OTA data 0x19000, app 0x30000).
+
+The installer writes the four pieces separately. `merged.bin` is the whole flash from offset 0 with the gaps filled, so writing it erases the settings (nvs) and the per-device setup password and pairing codes (fctry) as well. It is attached to GitHub Releases for flashing with esptool by hand, as a clean start.
 
 To try the installer, copy `installer/` and `dist/`'s contents into one folder and serve it from `localhost` (WebSerial needs HTTPS or localhost), in Chrome or Edge.
 

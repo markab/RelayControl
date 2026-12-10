@@ -159,7 +159,7 @@ An unpaired controller stops advertising to Apple Home 10 minutes after it start
 
 ## Release manifest
 
-Published on GitHub Pages by `tools/package_release.sh` and CI, at `https://markab.github.io/RelayControl/<board>/manifest.json`, with `firmware.bin` and `merged.bin` beside it. The web installer reads `builds`; the controller reads the rest.
+Published on GitHub Pages by `tools/package_release.sh` and CI, at `https://markab.github.io/RelayControl/<board>/manifest.json`, with the firmware pieces beside it: `bootloader.bin`, `partition-table.bin`, `otadata.bin` and `firmware.bin`, plus `merged.bin`. The web installer reads `builds`; the controller reads the rest.
 
 ```json
 {
@@ -167,13 +167,16 @@ Published on GitHub Pages by `tools/package_release.sh` and CI, at `https://mark
   "version": "0.1.0",
   "board": "esp32s3-relay-6ch",
   "new_install_prompt_erase": true,
-  "builds": [{ "chipFamily": "ESP32-S3", "parts": [{ "path": "merged.bin", "offset": 0 }] }],
+  "builds": [{ "chipFamily": "ESP32-S3", "parts": [
+    { "path": "bootloader.bin", "offset": 0 }, { "path": "partition-table.bin", "offset": 32768 },
+    { "path": "otadata.bin", "offset": 102400 }, { "path": "firmware.bin", "offset": 196608 } ] }],
   "ota": { "path": "firmware.bin", "size": 331776, "sha256": "…" },
   "notes_url": "https://github.com/markab/RelayControl/releases/tag/v0.1.0"
 }
 ```
 
 - `version` is the firmware's `PROJECT_VER`. Versions compare as dotted numbers, so 0.10.0 is newer than 0.9.0.
+- `builds` lists the pieces separately, not `merged.bin`: the gaps between them hold the settings and the per-device pairing codes, and an install without "Erase device" must leave those alone.
 - `board` must equal the controller's own board slug, so a manifest for another board is never acted on.
 - `ota.path` is a plain file name beside the manifest; the controller refuses anything else.
 - `ota.sha256` catches a damaged download before anything is written. The signature check decides whether the image is genuine.

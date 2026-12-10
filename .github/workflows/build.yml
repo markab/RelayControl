@@ -96,7 +96,7 @@ jobs:
         with:
           # One OTA image and one whole-flash image per board. A Release's asset
           # namespace is flat, so these carry the slug in the name; the manifest
-          # lives on Pages next to its merged.bin.
+          # lives on Pages next to the pieces the installer writes.
           files: |
             dist/firmware-*.bin
             dist/merged-*.bin

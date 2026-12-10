@@ -12,8 +12,10 @@
   The manifest and firmware are served from this same origin, and have to be:
   GitHub release assets send no access-control-allow-origin header, so a page
   fetching them from elsewhere is blocked and flashing never starts. CI publishes
-  merged.bin beside its manifest under <slug>/, the same directory controllers
-  read for updates. ESP Web Tools is served from here too, mirrored into vendor/
+  the firmware pieces (bootloader, partition table, OTA data, app) beside the
+  manifest under <slug>/, the same directory controllers read for updates. They are
+  written separately, never as one image from offset 0, so an install without
+  "Erase device" leaves the settings and pairing codes between them alone. ESP Web Tools is served from here too, mirrored into vendor/
   by tools/vendor_installer_deps.sh.
 -->
 <script type="module" src="vendor/esp-web-tools/install-button.js"></script>

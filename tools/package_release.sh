@@ -3,7 +3,11 @@
 # Builds the release files into dist/, from a finished `idf.py build`:
 #
 #   dist/<slug>/firmware.bin   the signed app image, for a controller updating itself
-#   dist/<slug>/merged.bin     the whole flash in one file, for the web installer
+#   dist/<slug>/bootloader.bin, partition-table.bin, otadata.bin
+#                              the other pieces the web installer writes, each at
+#                              its own offset, with firmware.bin
+#   dist/<slug>/merged.bin     the whole flash in one file (fills the gaps, so it
+#                              erases the settings and pairing codes too)
 #   dist/<slug>/manifest.json  what the installer flashes and what a controller
 #                              reads to find out whether there is a newer version
 #   dist/firmware-<slug>.bin   distinctly-named copies for the GitHub Release,
@@ -53,12 +57,22 @@ mkdir -p "${out}"
 read -r app_off app_file < <(flash_part app)
 sign_app "${build_dir}/${app_file}" "${out}/firmware.bin"
 
+# The installer writes these pieces separately, never one image from offset 0:
+# merged.bin fills the gaps between them with 0xFF, and the gaps hold the nvs and
+# fctry partitions (Wi-Fi, admin password, pairings, and the per-device setup
+# password and pairing codes). Written as pieces, an install with "Erase device"
+# unticked keeps all of that. otadata is written too, so the board boots the new
+# app in ota_0 even if it was last running an update from ota_1.
 parts=()
+manifest_parts=""
 for role in bootloader partition-table otadata; do
 	read -r off file < <(flash_part "${role}")
 	parts+=("${off}" "${build_dir}/${file}")
+	cp "${build_dir}/${file}" "${out}/${role}.bin"
+	manifest_parts+="{ \"path\": \"${role}.bin\", \"offset\": $((off)) }, "
 done
 parts+=("${app_off}" "${out}/firmware.bin")
+manifest_parts+="{ \"path\": \"firmware.bin\", \"offset\": $((app_off)) }"
 
 # keep: the bootloader header the build wrote is already right for this flash.
 esptool --chip esp32s3 merge-bin -o "${out}/merged.bin" \
@@ -81,7 +95,7 @@ cat >"${out}/manifest.json" <<JSON
   "builds": [
     {
       "chipFamily": "ESP32-S3",
-      "parts": [{ "path": "merged.bin", "offset": 0 }]
+      "parts": [${manifest_parts}]
     }
   ],
   "ota": { "path": "firmware.bin", "size": ${size}, "sha256": "${sha256}" },
