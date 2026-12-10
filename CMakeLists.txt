@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
 
 # Firmware version. Release tags (vX.Y.Z) must match this.
-set(PROJECT_VER "0.1.1")
-# The same as one number, major*10000 + minor*100 + patch (0.1.1 is 101): Matter's
+set(PROJECT_VER "0.1.2")
+# The same as one number, major*10000 + minor*100 + patch (0.1.2 is 102): Matter's
 # SoftwareVersion, which Alexa shows. esp-matter reads PROJECT_VER_NUMBER.
 string(REGEX MATCH "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$" _rc_ver "${PROJECT_VER}")
 if(NOT _rc_ver)
