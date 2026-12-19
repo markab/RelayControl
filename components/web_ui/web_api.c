@@ -90,7 +90,46 @@ cJSON *api_status(web_req_t *r)
     return o;
 }
 
+/* What a remote may see: the door, and enough to label and check it. */
+cJSON *api_remote_status(web_req_t *r)
+{
+    rc_settings_t *s = malloc(sizeof(*s));
+    if (!s) {
+        return web_fail(r, 500, "Out of memory");
+    }
+    settings_get(s);
+    control_status_t c;
+    control_get_status(&c);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "name", s->name);
+    cJSON_AddStringToObject(o, "version", esp_app_get_description()->version);
+    cJSON *door = cJSON_AddObjectToObject(o, "door");
+    cJSON_AddBoolToObject(door, "enabled", c.door_enabled);
+    cJSON_AddStringToObject(door, "state", door_state_str(c.door_state));
+    cJSON_AddStringToObject(door, "target", door_state_str(c.door_target));
+    cJSON_AddNumberToObject(door, "position", c.door_position);
+    cJSON_AddBoolToObject(door, "obstruction", c.door_obstruction);
+    cJSON_AddBoolToObject(door, "sensors", c.door_sensors);
+    cJSON_AddNumberToObject(door, "travel_s", s->relays.door.travel_s);
+    free(s);
+    return o;
+}
+
+static cJSON *door_command(web_req_t *r, const char *from);
+
+cJSON *api_remote_door(web_req_t *r)
+{
+    char from[16 + WEB_REMOTE_NAME_MAX];
+    snprintf(from, sizeof(from), "remote \"%s\"", web_remote_name(r->remote));
+    return door_command(r, from);
+}
+
 cJSON *api_door(web_req_t *r)
+{
+    return door_command(r, "the web page");
+}
+
+static cJSON *door_command(web_req_t *r, const char *from)
 {
     control_status_t c;
     control_get_status(&c);
@@ -108,7 +147,7 @@ cJSON *api_door(web_req_t *r)
     } else {
         return web_fail(r, 400, "cmd must be open, close or stop");
     }
-    ESP_LOGI(TAG, "door %s from the web page", cmd);
+    ESP_LOGI(TAG, "door %s from %s", cmd, from);
     switch (control_door(dc)) {
     case DOOR_OK:
         return cJSON_CreateObject();

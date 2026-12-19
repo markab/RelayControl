@@ -1,6 +1,6 @@
-idf_component_register(SRCS "web_ui.c" "web_auth.c" "web_api.c" "web_qr.c"
+idf_component_register(SRCS "web_ui.c" "web_auth.c" "web_api.c" "web_qr.c" "web_remote.c"
                        INCLUDE_DIRS "include"
-                       PRIV_REQUIRES esp_http_server mbedtls esp_timer esp_system esp_app_format app_update log lwip
+                       PRIV_REQUIRES esp_http_server mbedtls nvs_flash esp_timer esp_system esp_app_format app_update log lwip
                                      settings control net updater homekit_bridge matter_bridge cjson qrcode)
 
 # The page (web/), gzipped at build time and embedded: served with Content-Encoding: gzip.

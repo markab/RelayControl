@@ -192,21 +192,22 @@ static bool header_is(httpd_req_t *req, const char *name, const char *want)
     return strcasecmp(v, want) == 0;
 }
 
-static cJSON *read_json(web_req_t *r)
+/* The JSON body as sent, NUL-terminated (the caller frees it), or NULL after web_fail. */
+static char *read_body(web_req_t *r, size_t *len)
 {
     httpd_req_t *req = r->req;
     if (!header_is(req, "Content-Type", "application/json")) {
-        return web_fail(r, 400, "Send JSON");
+        web_fail(r, 400, "Send JSON");
+        return NULL;
     }
     if (req->content_len > JSON_LIMIT) {
-        return web_fail(r, 413, "Too large");
-    }
-    if (req->content_len == 0) {
-        return cJSON_CreateObject();
+        web_fail(r, 413, "Too large");
+        return NULL;
     }
     char *buf = malloc(req->content_len + 1);
     if (!buf) {
-        return web_fail(r, 500, "Out of memory");
+        web_fail(r, 500, "Out of memory");
+        return NULL;
     }
     size_t got = 0;
     while (got < req->content_len) {
@@ -216,13 +217,22 @@ static cJSON *read_json(web_req_t *r)
         }
         if (n <= 0) {
             free(buf);
-            return web_fail(r, 400, "Body incomplete");
+            web_fail(r, 400, "Body incomplete");
+            return NULL;
         }
         got += n;
     }
     buf[got] = '\0';
+    *len = got;
+    return buf;
+}
+
+static cJSON *parse_json(web_req_t *r, const char *buf)
+{
+    if (!buf[0]) {
+        return cJSON_CreateObject();
+    }
     cJSON *j = cJSON_Parse(buf);
-    free(buf);
     if (!j) {
         return web_fail(r, 400, "Bad JSON");
     }
@@ -230,6 +240,15 @@ static cJSON *read_json(web_req_t *r)
         cJSON_Delete(j);
         return web_fail(r, 400, "Expected a JSON object");
     }
+    return j;
+}
+
+static cJSON *read_json(web_req_t *r)
+{
+    size_t len;
+    char *buf = read_body(r, &len);
+    cJSON *j = buf ? parse_json(r, buf) : NULL;
+    free(buf);
     return j;
 }
 
@@ -363,7 +382,8 @@ static cJSON *api_password(web_req_t *r)
 
 /* ---------- dispatch ---------- */
 
-enum { OPEN = 1, RAW = 2 };
+/* REMOTE: for a remote, signed with its access key in place of a login (web_remote.c). */
+enum { OPEN = 1, RAW = 2, REMOTE = 4 };
 
 static const struct {
     httpd_method_t method;
@@ -379,6 +399,12 @@ static const struct {
     {HTTP_GET, "status", api_status, 0},
     {HTTP_POST, "door", api_door, 0},
     {HTTP_POST, "relay", api_relay, 0},
+    {HTTP_POST, "remote/hello", api_remote_hello, OPEN},
+    {HTTP_GET, "remote/status", api_remote_status, REMOTE},
+    {HTTP_POST, "remote/door", api_remote_door, REMOTE},
+    {HTTP_GET, "remotes", api_remotes_get, 0},
+    {HTTP_POST, "remotes/add", api_remotes_add, 0},
+    {HTTP_POST, "remotes/remove", api_remotes_remove, 0},
     {HTTP_POST, "identify", api_identify, 0},
     {HTTP_GET, "relays/config", api_relays_get, 0},
     {HTTP_POST, "relays/config", api_relays_set, 0},
@@ -411,6 +437,7 @@ static esp_err_t api_handler(httpd_req_t *req)
     }
     r->req = req;
     r->session = -1;
+    r->remote = -1;
 
     char path[40];
     strlcpy(path, req->uri + 5, sizeof(path)); /* after "/api/" */
@@ -430,6 +457,23 @@ static esp_err_t api_handler(httpd_req_t *req)
 
     if (route < 0) {
         web_fail(r, 404, "Unknown API");
+    } else if (ROUTES[route].flags & REMOTE) {
+        char full[48];
+        snprintf(full, sizeof(full), "/api/%s", path);
+        char *raw = NULL;
+        size_t raw_len = 0;
+        if (req->method != HTTP_POST || (raw = read_body(r, &raw_len)) != NULL) {
+            r->remote = web_remote_verify(req, full, raw, raw_len);
+            if (r->remote < 0) {
+                web_fail(r, 401, "Remote key or signature not accepted");
+            } else if (!raw || (r->body = parse_json(r, raw)) != NULL) {
+                res = ROUTES[route].fn(r);
+                if (!res && !r->status) {
+                    web_fail(r, 500, "Internal error");
+                }
+            }
+        }
+        free(raw);
     } else {
         char token[40] = "";
         size_t tl = sizeof(token);
@@ -506,6 +550,7 @@ static esp_err_t api_handler(httpd_req_t *req)
 esp_err_t web_ui_start(void)
 {
     web_auth_init();
+    web_remote_init();
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = 80;
     cfg.ctrl_port = 32770;

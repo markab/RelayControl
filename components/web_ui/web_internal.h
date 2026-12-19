@@ -7,11 +7,14 @@
 #include "settings.h"
 
 #define WEB_ERR_LEN 160
+#define WEB_REMOTE_MAX 4
+#define WEB_REMOTE_NAME_MAX 24
 
 typedef struct {
     httpd_req_t *req;
     cJSON *body;      /* POST: the JSON object (empty if none) */
     int session;      /* slot, or -1 */
+    int remote;       /* remote key slot for /api/remote/ routes, or -1 */
     int status;       /* set by web_fail */
     char err[WEB_ERR_LEN];
     int retry_after;  /* with 429 */
@@ -47,6 +50,17 @@ void web_login_failed(uint32_t addr);
 void web_login_succeeded(uint32_t addr);
 bool web_csrf_ok(int slot, const char *header);
 
+/* web_remote.c: remote access keys (docs/API.md "Remotes"). */
+void web_remote_init(void);
+/* The key slot whose signature covers this request, or -1. path is "/api/..." without a
+ * query; body is the raw POST body (NULL for GET). */
+int web_remote_verify(httpd_req_t *req, const char *path, const char *body, size_t body_len);
+const char *web_remote_name(int slot);
+cJSON *api_remote_hello(web_req_t *r);
+cJSON *api_remotes_get(web_req_t *r);
+cJSON *api_remotes_add(web_req_t *r);
+cJSON *api_remotes_remove(web_req_t *r);
+
 /* web_qr.c: {"size", "rows"} for the page's QR drawing, or NULL. */
 cJSON *web_qr_matrix(const char *text);
 
@@ -54,6 +68,8 @@ cJSON *web_qr_matrix(const char *text);
 cJSON *api_status(web_req_t *r);
 cJSON *api_door(web_req_t *r);
 cJSON *api_relay(web_req_t *r);
+cJSON *api_remote_status(web_req_t *r);
+cJSON *api_remote_door(web_req_t *r);
 cJSON *api_identify(web_req_t *r);
 cJSON *api_relays_get(web_req_t *r);
 cJSON *api_relays_set(web_req_t *r);
