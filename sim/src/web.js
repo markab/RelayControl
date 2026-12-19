@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { Sessions, checkPassword, csrfOk, hashPassword, validPassword } from "./auth.js";
 import { SENSOR_GPIO_OPTIONS, ValidationError, exposedSignature, validHostname, validateRelays } from "./config.js";
 import { RelayError } from "./relays.js";
+import { REMOTE_MAX, REMOTE_NAME_MAX, Remotes } from "./remotes.js";
 import { qrMatrix } from "./qr.js";
 
 const STATIC = {
@@ -127,6 +128,7 @@ class Reply {
 
 export function startWeb({ port, webRoot, settings, door, relays, homekit, matter, identify, version, updateManifest, lanAddresses, log }) {
     const sessions = new Sessions();
+    const remotes = new Remotes(settings);
     const started = Date.now();
     let install = { state: "idle" }; // the online install, as GET update/status reports it
     const hostname = () => settings.data.hostname;
@@ -148,6 +150,13 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         matter: { commissioned: matter?.info().commissioned ?? false },
     });
     const identity = () => ({ mac: settings.identity.hapUsername });
+
+    const doorCommand = (body, from) => {
+        if (!doorEnabled()) throw new HttpError(409, "No relays are assigned to a garage door");
+        if (!["open", "close", "stop"].includes(body.cmd)) throw new HttpError(400, "cmd must be open, close or stop");
+        door.command(body.cmd, from);
+        return {};
+    };
 
     // Apply saved relay settings to the running door and relays.
     const applyRelays = () => {
@@ -216,10 +225,42 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
 
         "GET status": statusBody,
 
-        "POST door": ({ body }) => {
-            if (!doorEnabled()) throw new HttpError(409, "No relays are assigned to a garage door");
-            if (!["open", "close", "stop"].includes(body.cmd)) throw new HttpError(400, "cmd must be open, close or stop");
-            door.command(body.cmd, "web");
+        "POST door": ({ body }) => doorCommand(body, "web"),
+
+        // For remotes, signed with a remote access key in place of a login.
+        "POST remote/hello": ({ body }) => {
+            const key = remotes.find(body.key);
+            if (!key) throw new HttpError(401, "Unknown remote key");
+            return { nonce: remotes.nonce, seq: remotes.lastSeq(key.id), name: settings.name };
+        },
+
+        "GET remote/status": () => {
+            const s = statusBody();
+            return { name: s.device.name, version: s.device.version, door: s.door };
+        },
+
+        "POST remote/door": ({ body, remote }) => doorCommand(body, `remote "${remote.name}"`),
+
+        // The admin's side of remote keys (Security tab).
+        "GET remotes": () => ({ remotes: remotes.list.map(({ id, name }) => ({ id, name })), max: REMOTE_MAX }),
+
+        "POST remotes/add": ({ body }) => {
+            const name = body.name;
+            if (typeof name !== "string" || name.length < 1 || Buffer.byteLength(name) > REMOTE_NAME_MAX) {
+                throw new HttpError(400, `Give the remote a name of 1 to ${REMOTE_NAME_MAX} characters`);
+            }
+            if (/[\x00-\x1f]/.test(name)) throw new HttpError(400, "The name can't contain control characters");
+            if (remotes.list.length >= REMOTE_MAX) throw new HttpError(409, `There are already ${REMOTE_MAX} remotes. Remove one first.`);
+            const key = remotes.add(name);
+            log(`web: remote key ${key.id} created for "${key.name}"`);
+            // The only time the secret is sent: to the admin who asked for it.
+            return { id: key.id, name: key.name, code: `rc1-${key.id}-${key.secret}` };
+        },
+
+        "POST remotes/remove": ({ body }) => {
+            const key = remotes.find(body.id);
+            if (!key || !remotes.remove(key.id)) throw new HttpError(404, "No such remote");
+            log(`web: remote key ${key.id} ("${key.name}") removed`);
             return {};
         },
 
@@ -473,20 +514,29 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
             if (!route) throw new HttpError(404, "Unknown API");
             const token = cookieToken(req);
             const session = sessions.get(token);
-            const open = path === "session" || path === "setup" || path === "login";
-            if (!open && !session) throw new HttpError(401, "Log in first");
-            if (!open && settings.data.admin === null) throw new HttpError(401, "Not set up");
+            const open = path === "session" || path === "setup" || path === "login" || path === "remote/hello";
+            const signed = path === "remote/status" || path === "remote/door"; // a remote key in place of a login
+            if (!open && !signed && !session) throw new HttpError(401, "Log in first");
+            if (!open && !signed && settings.data.admin === null) throw new HttpError(401, "Not set up");
 
-            let body = {}, raw;
+            let body = {}, raw, remote;
+            if (signed && req.method === "GET") {
+                remote = remotes.verify(req, url.pathname, "");
+                if (!remote) throw new HttpError(401, "Remote key or signature not accepted");
+            }
             if (req.method === "POST") {
                 const type = (req.headers["content-type"] || "").split(";")[0].trim();
-                if (!open && !csrfOk(session, req.headers["x-csrf-token"])) throw new HttpError(403, "Missing or wrong CSRF token");
+                if (!open && !signed && !csrfOk(session, req.headers["x-csrf-token"])) throw new HttpError(403, "Missing or wrong CSRF token");
                 if (path === "firmware") {
                     if (type !== "application/octet-stream") throw new HttpError(400, "Send the image as application/octet-stream");
                     raw = await readBody(req, FIRMWARE_MAX);
                 } else {
                     if (type !== "application/json") throw new HttpError(400, "Send JSON");
                     const buf = await readBody(req, JSON_LIMIT);
+                    if (signed) {
+                        remote = remotes.verify(req, url.pathname, buf);
+                        if (!remote) throw new HttpError(401, "Remote key or signature not accepted");
+                    }
                     try {
                         body = buf.length ? JSON.parse(buf) : {};
                     } catch {
@@ -495,7 +545,7 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
                     if (typeof body !== "object" || body === null || Array.isArray(body)) throw new HttpError(400, "Expected a JSON object");
                 }
             }
-            const out = await route({ req, res, body, raw, session, token });
+            const out = await route({ req, res, body, raw, session, token, remote });
             if (out instanceof Reply) send(out.status, out.body);
             else send(200, out);
         } catch (e) {

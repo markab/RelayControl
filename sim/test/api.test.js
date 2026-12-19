@@ -10,6 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { isNewer } from "../src/web.js";
+import { remoteSignature } from "../src/remotes.js";
 
 const INSTANCE = 49;
 const BASE = `http://127.0.0.1:${8080 + INSTANCE}`;
@@ -157,6 +158,70 @@ test("status, door and relay interlock", async () => {
     assert.equal(st.relays[5].on, true);
     assert.equal((await call("/api/relay", { body: { ch: 6, action: "off" } })).status, 200);
     assert.equal((await call("/api/relay", { body: { ch: 7, action: "on" } })).status, 409);
+});
+
+test("remote access keys: signed, limited, no replays", async () => {
+    // Without a key, and without a login to make one.
+    assert.equal((await call("/api/remote/status", { auth: false })).status, 401);
+    assert.equal((await call("/api/remote/hello", { body: { key: "00000000" }, auth: false })).status, 401);
+    assert.equal((await call("/api/remotes/add", { body: { name: "Hall panel" }, auth: false })).status, 401);
+    assert.equal((await call("/api/remotes/add", { body: { name: "" } })).status, 400);
+
+    let r = await call("/api/remotes/add", { body: { name: "Hall panel" } });
+    assert.equal(r.status, 200);
+    assert.match(r.json.code, /^rc1-[0-9a-f]{8}-[0-9a-f]{64}$/);
+    const [, id, secret] = r.json.code.split("-");
+    assert.equal(r.json.id, id);
+    // The list never shows the secret.
+    assert.deepEqual((await call("/api/remotes")).json, { remotes: [{ id, name: "Hall panel" }], max: 4 });
+
+    r = await call("/api/remote/hello", { body: { key: id }, auth: false });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.seq, 0);
+    assert.equal(r.json.name, "Test Door");
+    const nonce = r.json.nonce;
+    const signed = (path, seq, { body, sig, sign = body } = {}) => {
+        const method = body === undefined ? "GET" : "POST";
+        const text = body === undefined ? "" : JSON.stringify(body);
+        const signText = sign === undefined ? "" : JSON.stringify(sign);
+        return call(path, {
+            auth: false, method, body,
+            headers: { "X-RC-Key": id, "X-RC-Seq": String(seq), "X-RC-Sig": sig ?? remoteSignature(secret, nonce, seq, method, path, body === sign ? text : signText) },
+        });
+    };
+
+    // Status: the door only, nothing about relays, Wi-Fi or pairings.
+    r = await signed("/api/remote/status", 1);
+    assert.equal(r.status, 200);
+    assert.deepEqual(Object.keys(r.json).sort(), ["door", "name", "version"]);
+    assert.equal(r.json.door.enabled, true);
+    // The same request again is a replay.
+    assert.equal((await signed("/api/remote/status", 1)).status, 401);
+    // A forged signature is refused and doesn't use the number up.
+    assert.equal((await signed("/api/remote/status", 2, { sig: "0".repeat(64) })).status, 401);
+    // The body is signed too: a signature for "stop" doesn't open the door.
+    assert.equal((await signed("/api/remote/door", 2, { body: { cmd: "open" }, sign: { cmd: "stop" } })).status, 401);
+
+    r = await signed("/api/remote/door", 2, { body: { cmd: "close" } });
+    assert.equal(r.status, 200);
+    assert.equal((await signed("/api/remote/door", 3, { body: { cmd: "sideways" } })).status, 400);
+    assert.equal((await signed("/api/remote/door", 4, { body: { cmd: "stop" } })).status, 200);
+    assert.equal((await call("/api/remote/hello", { body: { key: id }, auth: false })).json.seq, 4);
+    assert.equal((await signed("/api/remote/status", 3)).status, 401); // older than the last accepted
+
+    // The key opens nothing else.
+    assert.equal((await signed("/api/status", 5)).status, 401);
+    assert.equal((await signed("/api/relay", 5, { body: { ch: 6, action: "on" } })).status, 401);
+    assert.equal((await signed("/api/remotes/add", 5, { body: { name: "Another" } })).status, 401);
+
+    // At most four, and a removed key stops working at once.
+    for (const name of ["Two", "Three", "Four"]) assert.equal((await call("/api/remotes/add", { body: { name } })).status, 200);
+    assert.equal((await call("/api/remotes/add", { body: { name: "Five" } })).status, 409);
+    assert.equal((await call("/api/remotes/remove", { body: { id } })).status, 200);
+    assert.equal((await call("/api/remotes/remove", { body: { id } })).status, 404);
+    assert.equal((await signed("/api/remote/status", 5)).status, 401);
+    assert.equal((await call("/api/remote/hello", { body: { key: id }, auth: false })).status, 401);
+    assert.equal((await call("/api/remotes")).json.remotes.length, 3);
 });
 
 test("relay roles are validated and saved", async () => {
