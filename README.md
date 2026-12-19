@@ -239,4 +239,15 @@ cd sim && npm install && npm start
 | `sim/` | Network simulator |
 | `partitions.csv` | 8 MB layout: two OTA slots and a factory partition for per-device codes |
 
+## License
+
+[MIT](LICENSE), except for code from others, which keeps its own license:
+
+| Where | What | License |
+|---|---|---|
+| `third_party/esp-homekit-sdk` | Espressif's HomeKit SDK (a submodule) | [Espressif MIT](https://github.com/espressif/esp-homekit-sdk): for use on Espressif chips only |
+| `installer/vendor/esp-web-tools` | [ESP Web Tools](https://github.com/esphome/esp-web-tools) | Apache 2.0 |
+
+ESP-IDF, esp-matter and the other components are downloaded when building, under their own licenses.
+
 Apple Home, HomeKit, Siri and CarPlay are trademarks of Apple Inc. Alexa is a trademark of Amazon. RelayControl isn't certified by or affiliated with either.
