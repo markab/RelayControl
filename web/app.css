@@ -79,6 +79,7 @@ progress { width: 100%; margin: .5rem 0; }
 .dot.on { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
 .pick-list button.link { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; flex: 1; }
 .pick-list .meta { color: var(--muted); font-size: .85rem; }
+input.mono { font: .85rem ui-monospace, SFMono-Regular, Menlo, monospace; }
 
 /* relay roles table */
 .table-wrap { overflow-x: auto; }

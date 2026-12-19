@@ -110,7 +110,7 @@ Minimal and quick, served by the controller itself with nothing loaded from the 
 | **Apple Home** | HomeKit QR code and setup code, pairing status, reset pairing |
 | **Alexa / Matter** | Matter QR code and code, paired apps, allow-open switch, device type |
 | **Firmware** | Version, check for and install updates, install from a file, restart, factory reset |
-| **Security** | Change the admin password |
+| **Security** | Change the admin password; create and remove access keys for remotes |
 
 **Identify**, at the top, flashes the controller's LED and beeps, to find the right box.
 
@@ -135,6 +135,7 @@ Until the first release is published, **Check for update** says there isn't one 
 - **No default password.** The first visit to the web page must set one, and only from the controller's own setup network, so nobody else on your home network can claim it first. It's stored as a salted PBKDF2 hash.
 - **Sessions** use a cookie that scripts can't read and other sites can't send. Every change also needs a per-session token, so another web page can't act on your behalf.
 - **Wrong passwords** lock login out after 5 attempts from the same device, for 30 seconds at first, doubling up to 15 minutes. Other devices can still log in.
+- **Remotes**, such as a wall panel, don't get the admin password. Each gets its own access key, created on the Security tab, which can only open, close and stop the door and read its state. The key itself is never sent over the network: every request is signed with it, and a recorded request can't be sent again. Remove a key and that remote stops working. Anyone who has a key's code can work the door, so treat it like a door key.
 - **Firmware** must be signed with the project's key ([docs/RELEASING.md](docs/RELEASING.md)).
 - **HomeKit and Matter** pair with a per-controller secret and encrypt all their traffic.
 - The **setup network** only runs when the controller isn't set up, after a BOOT press, or after its Wi‑Fi has been down for 2 minutes. A 5-second press closes it after 15 minutes; otherwise it closes once Wi‑Fi is back. It uses WPA2 with a per-controller password.
@@ -233,7 +234,7 @@ cd sim && npm install && npm start
 | `web/` | The web page (plain HTML, JavaScript and CSS, about 13 KB gzipped) |
 | `docs/API.md` | The controller's web API and the release manifest format |
 | `installer/` | The web installer page published on Pages |
-| `tools/` | `flash.sh`, `package_release.sh`, `make_signing_key.sh` |
+| `tools/` | `flash.sh`, `package_release.sh`, `make_signing_key.sh`, `remote_client.py` (works the door with a remote access key) |
 | `test/host/` | Unit tests for the plain-C logic |
 | `sim/` | Network simulator |
 | `partitions.csv` | 8 MB layout: two OTA slots and a factory partition for per-device codes |

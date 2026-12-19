@@ -38,7 +38,38 @@ The configuration page (`web/`) talks to the controller only through this API. T
 | `POST /api/logout` | | `{}` |
 | `POST /api/password` | `{"current", "new"}` | `{}`. Logs out every other session. |
 
-Everything below requires a session.
+Everything below requires a session, except the remote routes in [Remotes](#remotes).
+
+## Remotes
+
+A remote (a wall panel, say) controls the door without the admin password. An admin creates an **access key** for it. The key reaches only the two `/api/remote/` routes below, and can be removed on its own.
+
+| Rule | Value |
+|---|---|
+| Keys | At most 4. Each has an `id` (8 hex characters), a name of 1–24 bytes and a 256-bit random secret. Stored in clear with the settings, because signing needs the secret. A factory reset removes them; a password change doesn't. |
+| Access code | `rc1-<id>-<secret as 64 hex characters>`. Returned once, by `POST /api/remotes/add`, and never again. |
+| Signature | The page is plain HTTP, so the secret is never sent. Each remote request carries `X-RC-Key: <id>`, `X-RC-Seq: <number>` and `X-RC-Sig: <hex>`, where the signature is HMAC-SHA256, keyed with the secret, over `nonce \n seq \n METHOD \n path \n body`. `path` is the full path without a query (`/api/remote/door`), `body` is the request body exactly as sent (empty for `GET`), and `seq` is written exactly as in the header. |
+| Nonce | 128-bit random, new each time the controller starts. `POST /api/remote/hello` returns it. |
+| Sequence | A decimal number from 1 to 4294967295 with no leading zero. Each must be higher than the last one accepted for that key since the controller started, so a captured request can't be sent again. A refused request doesn't use its number up. Send one request at a time per key. |
+| Failure | Any fault (unknown key, bad signature, repeated number) is `401`. The remote should call `hello` again and retry once: the controller has restarted, or the key has been removed. |
+
+For remotes:
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `POST /api/remote/hello` | `{"key": id}` | `{"nonce", "seq", "name"}`: the nonce to sign with, the last sequence number accepted, and the controller's name. Not signed. 401 for an unknown key. |
+| `GET /api/remote/status` | | `{"name", "version", "door"}`, with `door` as in `GET /api/status`. Signed. |
+| `POST /api/remote/door` | `{"cmd": "open" \| "close" \| "stop"}` | As `POST /api/door`. Signed. |
+
+For the admin (session and CSRF token, like everything else):
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /api/remotes` | | `{"remotes": [{"id", "name"}], "max": 4}`. Never the secrets. |
+| `POST /api/remotes/add` | `{"name"}` | `{"id", "name", "code"}`. 409 when there are already 4. |
+| `POST /api/remotes/remove` | `{"id"}` | `{}`. The key stops working at once. 404 for an unknown id. |
+
+`tools/remote_client.py` is a small client that does all of this.
 
 ## Status and control
 

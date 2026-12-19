@@ -265,7 +265,7 @@ const tabLoaders = {
     homekit: loadPairing,
     matter: loadPairing,
     firmware: loadFirmware,
-    security: () => {},
+    security: loadRemotes,
 };
 
 function selectTab(name) {
@@ -787,5 +787,63 @@ $("#password-form").addEventListener("submit", e => {
         toast("Password changed.");
     });
 });
+
+// Remote access keys: docs/API.md "Remotes".
+async function loadRemotes() {
+    const r = await api("remotes");
+    $("#remote-list").replaceChildren(...(r.remotes.length ? r.remotes.map(k =>
+        el("li", {},
+            el("span", { class: "label" }, k.name, el("span", { class: "meta" }, ` · key ${k.id}`)),
+            el("button", { type: "button", class: "small danger", onclick: ev => removeRemote(ev.target, k) }, "Remove"))) :
+        [el("li", { class: "muted" }, "None yet.")]));
+    const full = r.remotes.length >= r.max;
+    $$("input, button", $("#remote-form")).forEach(x => (x.disabled = full));
+    formError($("#remote-form"), full ? `There are already ${r.max} remotes. Remove one to add another.` : "");
+}
+
+function hideRemoteCode() {
+    $("#remote-code").value = ""; // don't leave the secret in the page
+    $("#remote-new").hidden = true;
+}
+
+function removeRemote(btn, k) {
+    if (!confirm(`Remove “${k.name}”? It will no longer control this door.`)) return;
+    busy(btn, async () => {
+        await api("remotes/remove", { id: k.id });
+        hideRemoteCode();
+        toast("Removed.");
+        await loadRemotes();
+    });
+}
+
+$("#remote-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const f = e.target;
+    busy(f, async () => {
+        const r = await api("remotes/add", { name: f.name.value.trim() });
+        f.reset();
+        $("#remote-new-title").textContent = `Access code for “${r.name}”`;
+        $("#remote-code").value = r.code;
+        $("#remote-new").hidden = false;
+        await loadRemotes();
+    });
+});
+
+$("#remote-copy").addEventListener("click", async () => {
+    const c = $("#remote-code");
+    c.select();
+    // The page is plain HTTP, where navigator.clipboard doesn't exist: fall back to the old way.
+    let ok = false;
+    try {
+        if (navigator.clipboard) {
+            await navigator.clipboard.writeText(c.value);
+            ok = true;
+        } else {
+            ok = document.execCommand("copy");
+        }
+    } catch { /* told below */ }
+    toast(ok ? "Copied." : "Couldn't copy. The code is selected: copy it by hand.", !ok);
+});
+$("#remote-done").addEventListener("click", hideRemoteCode);
 
 start();

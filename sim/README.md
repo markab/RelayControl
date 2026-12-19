@@ -34,6 +34,7 @@ The simulator serves the board's real configuration page (`../web`) and implemen
 - see the HomeKit and Matter QR codes and reset the pairing
 - try a firmware upload
 - change the password
+- create access keys for remotes, and try one with `../tools/remote_client.py 127.0.0.1:808N`
 
 Settings are kept in `.state/N/settings.json`, as the board keeps them in NVS.
 

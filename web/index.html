@@ -261,6 +261,26 @@
       <p class="muted small">Other logged-in browsers are logged out.</p>
       <p class="form-error" role="alert"></p>
     </form>
+    <div class="card">
+      <h2>Remotes</h2>
+      <p class="muted small">A remote, such as a wall panel, gets its own access key in place of the admin password.
+        The key can only open, close and stop the door and read its state. It can't change settings, and you can remove it at any time.</p>
+      <ul class="pick-list" id="remote-list"></ul>
+      <form id="remote-form">
+        <label>Name for a new remote <input name="name" maxlength="24" required placeholder="Hall panel" autocomplete="off"></label>
+        <button type="submit">Create access key</button>
+        <p class="form-error" role="alert"></p>
+      </form>
+      <div id="remote-new" hidden>
+        <h3 id="remote-new-title"></h3>
+        <p>Enter this code on the remote now. It is shown only this once. If you lose it, remove the remote and create a new key.</p>
+        <input id="remote-code" class="mono" readonly aria-label="Access code">
+        <div class="row">
+          <button type="button" id="remote-copy">Copy code</button>
+          <button type="button" id="remote-done">Done</button>
+        </div>
+      </div>
+    </div>
   </section>
 </div>
 
