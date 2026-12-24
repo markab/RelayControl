@@ -12,7 +12,7 @@
     <tr><td>Remote model</td><td>ESP32-S3-Touch-AMOLED-1.75C with RelayControl-Remote firmware 0.3.2</td></tr>
     <tr><td>Works with</td><td>Garage Door Guru GD-RFO12 receiver, Apple Home, Alexa</td></tr>
     <tr><td>Document number</td><td>RC-UM-001</td></tr>
-    <tr><td>Issue</td><td>Issue 2, December 2026</td></tr>
+    <tr><td>Issue</td><td>Issue 3, December 2026</td></tr>
   </table>
 </div>
 
@@ -263,10 +263,10 @@
 <tr><td>Pulse length</td><td>100–2000 ms</td><td>500 ms</td><td>Start at 500. Match the Guru receiver's pulse if the operator misses presses ({{ref:a-pulse}}).</td></tr>
 <tr><td>Travel time</td><td>3–120 s</td><td>20 s</td><td>Time a full open and a full close. Enter the longer, rounded up.</td></tr>
 <tr><td>To stop a moving door</td><td>Same or opposite button</td><td>Same</td><td>Change only if the test in {{ref:s-testing}} shows the operator needs it.</td></tr>
-<tr><td>Closed sensor, Open sensor</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td><td>GPIO 4 for closed, GPIO 5 for open.</td></tr>
-<tr><td>Sensor is active when the magnet is *</td><td>Present, absent</td><td>Present</td><td>Leave on present for COM and NO wiring.</td></tr>
-<tr><td>Sensor debounce *</td><td>10–500 ms</td><td>50 ms</td><td>Raise it if the state flickers.</td></tr></tbody></table>
-<p>* Needs controller firmware 0.1.4 or later. Earlier versions behave as "present".</p>
+<tr><td>Closed sensor and Open sensor, connected to</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td><td>GPIO 4 for closed, GPIO 5 for open.</td></tr>
+<tr><td>Active when the magnet is *</td><td>Present, absent</td><td>Present</td><td>Leave on present for COM and NO wiring.</td></tr>
+<tr><td>Debounce time *</td><td>10–500 ms</td><td>50 ms</td><td>Raise it if the state flickers.</td></tr></tbody></table>
+<p>* Needs controller firmware 0.1.4 or later. Earlier versions behave as "present". Version 0.1.4 has the same settings, arranged differently on the page.</p>
 <div class="box warning"><b>WARNING</b><p>With a sensor set to <b>absent</b>, a broken or unplugged wire looks the same as the door being at that end. The door could show as closed when it is open.</p></div>
 <h2>Other relays</h2>
 <p>Relays 3 to 6 can work other low-voltage equipment. Each becomes its own device in the apps. Changing these roles may mean removing the controller from the apps and adding it again.</p>
@@ -302,14 +302,40 @@
 <div class="box caution"><b>CAUTION</b><p>Unplug any controller from the computer first. The two look the same in the list of ports, and installing on the wrong one replaces its firmware.</p></div>
 <ol class="steps"><li>Open <b>markab.github.io/RelayControl-Remote</b> in Chrome or Edge.</li><li>Connect the remote with a USB-C data cable.</li><li>Press <b>Install RelayControl-Remote</b>, choose its port and follow the prompts.</li></ol>
 <h2 id='s-key'>Create an access code</h2>
-<p>Each remote needs its own code from each controller it works. A code can only open, close, stop and read the door.</p>
-<ol class="steps"><li>On the controller's web page, open the <b>Security</b> tab and find <b>Remotes</b>.</li><li>Type a name, such as "Hall remote", and press <b>Create access key</b>.</li><li>Press <b>Copy code</b>. The code is shown only once. Treat it like a door key.</li><li>Note the controller's hostname from its <b>Wi-Fi</b> tab, for example <code>relaycontrol-a1b2.local</code>.</li><li>For a second door, repeat on the second controller.</li></ol>
-<figure><img class="shot" src="img/web-remotes.png" style="width:125mm"><figcaption id='f-key'>Security tab, Remotes. The code shown is an example and does not work</figcaption></figure>
-<p>A controller accepts up to four remotes.</p>
-<h2 id='s-rwifi'>Connect the remote</h2>
-<figure><div class="screens"><div><img src="img/remote-setup.png">Setup screen</div><div><img src="img/remote-start.png">Start-up, with a name</div><div><img src="img/remote-closed.png">Ready</div></div><figcaption id='f-rsetup'>Remote setup screens (example network and names)</figcaption></figure>
-<ol class="steps"><li>Press PWR to switch the remote on. The first time, it shows a QR code and the password of its own network, <code>Door-Remote-XXXX</code>. If it does not, hold BOOT for 3 seconds.</li><li>On the phone that has the access code, scan the QR code, or join the network with the password shown.</li><li>If a page does not open by itself, open <code>http://172.31.71.1</code>.</li><li>Choose your home Wi-Fi and type its password.</li><li>If you like, enter whose remote it is, up to 20 letters.</li><li>For door 1, enter the controller's hostname or IP address, and paste its access code. Do the same for door 2, or leave it blank.</li><li>Save. The remote joins your Wi-Fi and shows the door.</li></ol>
-<div class="box note"><b>NOTE</b><ul><li>The setup network closes after 5 minutes without use.</li><li>If the remote cannot find the controller by hostname, use its IP address, and reserve that address in your router.</li></ul></div>
+<p>An access code is the remote's key to one controller. It can only open, close, stop and read the door. Each remote needs its own code from <b>each</b> controller it works.</p>
+<div class="box note"><b>NOTE: BEFORE YOU START</b><p>Use one phone for all of {{ref:s-key}} and {{ref:s-rwifi}}, and create every code first. Once the phone joins the remote's own network, it can no longer open the controller's page.</p></div>
+<ol class="steps"><li>With the phone on your home Wi-Fi, open the controller's web page and log in.</li>
+<li>Open the <b>Security</b> tab and find <b>Remotes</b>.</li>
+<li>Under <b>Name for a new remote</b>, type a name such as "Hall remote". Press <b>Create access key</b>.</li>
+<li>The code appears. It starts with <code>rc1-</code> and is 77 characters long. Press <b>Copy code</b>.</li>
+<li>Save the code somewhere private, such as a password manager, with the door's name. The code is shown <b>only once</b>.</li>
+<li>Open the <b>Wi-Fi</b> tab. Note the <b>Hostname</b>, for example <code>relaycontrol-a1b2</code>, and save it with the code.</li>
+<li>For a second door, repeat steps 1 to 6 on the second controller. Its code is different.</li></ol>
+<figure><img class="shot" src="img/web-remotes.png" style="width:112mm"><figcaption id='f-key'>Controller's Security tab, Remotes, with a new code. The code shown is an example and does not work</figcaption></figure>
+<p>A controller accepts up to four remotes. If you lose a code before using it, press <b>Remove</b> beside its name and create another.</p>
+<h2 id='s-rwifi'>Add the codes to the remote</h2>
+<figure><div class="screens"><div><img src="img/remote-setup.png">Setup screen</div><div><img src="img/remote-start.png">Start-up, with a name</div><div><img src="img/remote-closed.png">Ready</div></div><figcaption id='f-rsetup'>Remote screens during setup (example network and names)</figcaption></figure>
+<ol class="steps"><li>Press PWR to switch the remote on. The first time, it shows a QR code and the password of its own network, <code>Door-Remote-XXXX</code>. If it does not, hold BOOT for 3 seconds.</li>
+<li>On the phone, scan the QR code, or join that network with the password shown. If the phone warns that there is no internet, stay connected.</li>
+<li>The remote's setup page opens. If it does not, open <code>http://172.31.71.1</code> in the browser.</li>
+<li>Press <b>Configure WiFi</b>.</li>
+<li>Press your home network's name in the list, then type its <b>Password</b>.</li>
+<li>If you like, fill in <b>Whose remote is this?</b>, up to 20 letters.</li>
+<li>In <b>Door 1: controller's hostname or IP address</b>, enter the first controller's hostname.</li>
+<li>In <b>Door 1: access code</b>, paste that controller's code. It shows as dots.</li>
+<li>For a second door, fill in the two <b>Door 2</b> boxes with the second controller's hostname and code. Otherwise leave them blank.</li>
+<li>Leave <b>Timezone</b> as it is for UK time. Press <b>Save</b>.</li>
+<li>Return the phone to your home Wi-Fi.</li></ol>
+<figure><div class="phones"><div><img src="img/remote-page-menu.png">Step 4</div><div><img src="img/remote-page-wifi.png">Steps 5 and 6</div><div><img src="img/remote-page-doors.png">Steps 7 to 10</div></div><figcaption id='f-rpage'>The remote's setup page on a phone (example values)</figcaption></figure>
+<h3>Check that it worked</h3>
+<p>The remote shows <b>Saved</b>, then the door's name and its state. Hold the button to open or close the door, with the door in sight. On the controller, the remote stays listed under <b>Security</b>, <b>Remotes</b>.</p>
+<table><caption id='t-rcheck'>If the door does not appear</caption><thead><tr><th style="width:56mm">Remote shows</th><th>What to do</th></tr></thead><tbody>
+<tr><td><b>Saved, but not on Wi-Fi yet</b></td><td>Wait a minute. If it stays off Wi-Fi, repeat {{ref:s-rwifi}} and check the Wi-Fi password.</td></tr>
+<tr><td><b>Door 1: invalid access code</b></td><td>Part of the code is missing. Paste the whole code, from <code>rc1-</code> to the end.</td></tr>
+<tr><td><b>Door 1: no access code</b>, or <b>no address</b></td><td>Fill in both boxes for that door.</td></tr>
+<tr><td><b>Not allowed</b></td><td>The code belongs to the other controller, or was removed. Check which code went with which door.</td></tr>
+<tr><td><b>Can't reach</b></td><td>Check the hostname. If it is right, use the controller's IP address, and reserve that address in your router.</td></tr></tbody></table>
+<div class="box note"><b>NOTE</b><p>The setup network closes after 5 minutes without use. Hold BOOT for 3 seconds to open it again. When the remote works, delete any copy of the code you do not need.</p></div>
 <h2>Change the remote's setup</h2>
 <p>Hold BOOT for 3 seconds and join its network again. A blank access code keeps the current one. A blank network changes only the doors. Enter <code>none</code> as an address to remove that door.</p>
 <h2 id='s-rset'>Remote settings</h2>
