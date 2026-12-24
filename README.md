@@ -8,7 +8,7 @@ Garage door controller firmware for the **Waveshare ESP32-S3-Relay-6CH**, a six-
 
 It needs no cloud service or account of its own. Commands stay on your home network, except when Apple Home or Alexa relays them from outside through your Apple home hub or Echo.
 
-> **Status: 0.1.0, the first release.** Wi‑Fi, the web page, Apple Home, Alexa (Matter) and signed updates run on a real board, tested on the bench ([bring-up results](docs/BRINGUP.md#results)). Not yet tested with a real opener: the wiring, travel time and pulse length, Alexa voice control, an update and rollback over the network, and recovery from power cuts. Check those before relying on it. The [simulator](sim/README.md) runs the same web page and pairs with Apple Home on a Mac.
+> **Status: early releases.** Wi‑Fi, the web page, Apple Home, Alexa (Matter) and signed updates over the network run on a real board, tested on the bench ([bring-up results](docs/BRINGUP.md#results)). Not yet tested with a real opener: the wiring, travel time and pulse length, door sensors, Alexa voice control, rolling back from a faulty update, and recovery from power cuts. Check those before relying on it. The [simulator](sim/README.md) runs the same web page and pairs with Apple Home on a Mac.
 
 ## Contents
 
@@ -149,6 +149,10 @@ The controller has no sensor on the door by default, so it works out the positio
 It can't know about the door being moved some other way: the wall button, a remote, the opener reversing on an obstacle, or a press the opener missed. After a power cut it assumes the door is closed.
 
 For a true position, fit a **reed switch** at the closed position (and optionally the open one) and enable it on the Relays tab. The state then comes from the switch, and Apple Home is told about an obstruction if the door doesn't arrive in time.
+
+- **Wiring:** each switch goes between its GPIO and any GND pin on the board's headers: GPIO4 (H1 pin 15) for the closed sensor and GPIO5 (H1 pin 14) for the open one, say. Never connect a sensor input to 5 V or to the opener's terminals.
+- **Switch type:** use a normally open switch, or COM and NO of a three-wire one, and leave the magnet setting on **present**. A normally closed switch works with **absent**, but then a broken wire looks like the door being at that end, so it could show as closed when it isn't.
+- **Debounce:** a sensor must hold a new reading for 50 ms before it counts. Raise it, up to 500 ms, if the state flickers.
 
 ## Hardware
 

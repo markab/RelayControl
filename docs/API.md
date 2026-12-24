@@ -111,11 +111,15 @@ For the admin (session and CSRF token, like everything else):
     { "ch": 6, "role": "unused",     "name": "",            "pulse_ms": 500 }
   ],
   "door": { "pulse_ms": 500, "travel_s": 20, "stop_mode": "same",
-            "closed_sensor_gpio": null, "open_sensor_gpio": null }
+            "closed_sensor_gpio": null, "open_sensor_gpio": null,
+            "closed_sensor_active": "present", "open_sensor_active": "present",
+            "sensor_debounce_ms": 50 }
 }
 ```
 
-`GET` adds read-only `"sensor_gpio_options": [..]`, the GPIOs free for reed switches on this board.
+`GET` adds read-only `"sensor_gpio_options": [..]`, the GPIOs free for reed switches on this board: 4, 5, 6 and 7 on header H1 (pins 15, 14, 12 and 10), 15 and 16 on header H2 (pins 6 and 7).
+
+A sensor connects its GPIO to GND; the controller pulls the input up. `closed_sensor_active` and `open_sensor_active` say when the door is at that end: with the magnet `present` (a normally open switch) or `absent` (a normally closed one). With `absent`, a broken wire reads as the door being at that end.
 
 ### Roles
 
@@ -135,7 +139,9 @@ For the admin (session and CSRF token, like everything else):
 - `door.pulse_ms` is 100–2000.
 - `door.travel_s` is 3–120.
 - `door.stop_mode` is `same` or `opposite`: which input stops a moving door.
-- A sensor GPIO is `null` or one of `sensor_gpio_options`.
+- A sensor GPIO is `null` or one of `sensor_gpio_options`, and the two differ.
+- `closed_sensor_active` and `open_sensor_active` are `present` or `absent`. Left out: `present`.
+- `sensor_debounce_ms` is 10–500. Left out: 50. The controller reads the sensors every 10 ms, and rounds up to that.
 
 ### Response
 

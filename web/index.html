@@ -112,9 +112,23 @@
             <option value="same">press the same button again</option>
             <option value="opposite">press the opposite button</option>
           </select></label>
-        <label>Closed sensor <select name="door_closed_sensor"></select></label>
-        <label>Open sensor <select name="door_open_sensor"></select></label>
+        <label>Closed sensor (door down) <select name="door_closed_sensor"></select></label>
+        <label>Closed sensor is active when the magnet is
+          <select name="door_closed_active">
+            <option value="present">present (normally open)</option>
+            <option value="absent">absent (normally closed)</option>
+          </select></label>
+        <label>Open sensor (door up) <select name="door_open_sensor"></select></label>
+        <label>Open sensor is active when the magnet is
+          <select name="door_open_active">
+            <option value="present">present (normally open)</option>
+            <option value="absent">absent (normally closed)</option>
+          </select></label>
+        <label>Sensor debounce (ms) <input type="number" name="door_debounce_ms" min="10" max="500" step="10" required>
+          <span class="hint">How long a sensor must hold a new reading before it counts. 50 suits most reed switches.</span></label>
       </div>
+      <p class="small warn-text" id="sensor-absent-warning" hidden>With “absent”, a broken or unplugged sensor wire reads as the door being at that end,
+        so the door could show as closed when it isn't. Wire switches normally open and choose “present” where you can.</p>
       </fieldset>
       <div class="row">
         <button class="primary" type="submit">Save</button>

@@ -351,7 +351,7 @@ bool settings_relays_from_json(const cJSON *j, rc_relays_t *out, char *err, size
     if (cJSON_GetObjectItemCaseSensitive(door, "sensor_debounce_ms") == NULL) {
         r.door.sensor_debounce_ms = RC_DEBOUNCE_DEFAULT_MS;
     } else if (!get_int(door, "sensor_debounce_ms", RC_DEBOUNCE_MIN_MS, RC_DEBOUNCE_MAX_MS, &v)) {
-        FAIL("Sensor debounce must be a whole number from %d to %d ms", RC_DEBOUNCE_MIN_MS, RC_DEBOUNCE_MAX_MS);
+        FAIL("Sensor debounce must be a whole number from %d to %d", RC_DEBOUNCE_MIN_MS, RC_DEBOUNCE_MAX_MS);
     } else {
         r.door.sensor_debounce_ms = (uint32_t)v;
     }

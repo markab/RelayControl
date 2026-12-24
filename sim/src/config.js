@@ -5,8 +5,11 @@ import { join } from "node:path";
 
 export const CHANNELS = 6;
 export const ROLES = ["door_open", "door_close", "momentary", "switch", "light", "unused"];
-// Placeholder until board bring-up confirms which header GPIOs are free for reed switches.
+// GPIOs offered for reed switches: on the board's headers and used for nothing else there
+// (Waveshare's schematic; components/settings/include/settings.h).
 export const SENSOR_GPIO_OPTIONS = [4, 5, 6, 7, 15, 16];
+export const DEBOUNCE_DEFAULT_MS = 50;
+const SENSOR_DOOR_DEFAULTS = { closed_sensor_active: "present", open_sensor_active: "present", sensor_debounce_ms: DEBOUNCE_DEFAULT_MS };
 
 export class ValidationError extends Error {}
 
@@ -18,7 +21,7 @@ export function defaultRelays(travelS = 20) {
             name: "",
             pulse_ms: 500,
         })),
-        door: { pulse_ms: 500, travel_s: travelS, stop_mode: "same", closed_sensor_gpio: null, open_sensor_gpio: null },
+        door: { pulse_ms: 500, travel_s: travelS, stop_mode: "same", closed_sensor_gpio: null, open_sensor_gpio: null, ...SENSOR_DOOR_DEFAULTS },
     };
 }
 
@@ -54,12 +57,21 @@ export function validateRelays(body) {
         if (!SENSOR_GPIO_OPTIONS.includes(v)) throw new ValidationError(`${what}: GPIO ${v} isn't available`);
         return v;
     };
+    // Missing (a page or settings from before 0.1.4): present, as the firmware.
+    const magnet = (v, what) => {
+        if (v === undefined) return "present";
+        if (v !== "present" && v !== "absent") throw new ValidationError(`${what}: active when the magnet is present or absent`);
+        return v;
+    };
     const door = {
         pulse_ms: int(d.pulse_ms, 100, 2000, "Door pulse length"),
         travel_s: int(d.travel_s, 3, 120, "Travel time"),
         stop_mode: ["same", "opposite"].includes(d.stop_mode) ? d.stop_mode : (() => { throw new ValidationError("Unknown stop mode"); })(),
         closed_sensor_gpio: gpio(d.closed_sensor_gpio, "Closed sensor"),
         open_sensor_gpio: gpio(d.open_sensor_gpio, "Open sensor"),
+        closed_sensor_active: magnet(d.closed_sensor_active, "Closed sensor"),
+        open_sensor_active: magnet(d.open_sensor_active, "Open sensor"),
+        sensor_debounce_ms: d.sensor_debounce_ms === undefined ? DEBOUNCE_DEFAULT_MS : int(d.sensor_debounce_ms, 10, 500, "Sensor debounce"),
     };
     if (door.closed_sensor_gpio !== null && door.closed_sensor_gpio === door.open_sensor_gpio) {
         throw new ValidationError("The two sensors need different GPIOs");
@@ -91,6 +103,7 @@ export class Settings {
         const d = this.data;
         d.admin ??= null;
         d.relays ??= defaultRelays(this.travelS);
+        d.relays.door = { ...SENSOR_DOOR_DEFAULTS, ...d.relays.door }; // settings saved before 0.1.4
         d.hostname ??= `relaycontrol-${this.identity.suffix.toLowerCase()}`;
         d.wifi ??= { ssid: "HomeNetwork", hasPassword: true };
         d.matter ??= { allow_open: true, type: "window" };

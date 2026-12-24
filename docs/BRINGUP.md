@@ -275,7 +275,9 @@ The image is `dist/esp32s3-relay-6ch/firmware.bin`. `dist/` is ignored by git.
 
 Only if sensors are being fitted now.
 
-- [ ] Which header GPIOs are free: the Relays tab lists them under the sensor options.
+- [x] Which header GPIOs are free: 4, 5, 6 and 7 on H1, 15 and 16 on H2 (from Waveshare's schematic).
+- [ ] Which end of H1 is pin 1: pins 4, 5 and 11 read 3.3 V against GND.
+- [ ] Each switch, with its magnet by hand: the state on the Control tab follows it.
 - [ ] Closed sensor: the state follows the switch, and Apple Home shows an obstruction if the door doesn't close within the travel time.
 
 ## Results

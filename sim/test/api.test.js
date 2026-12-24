@@ -249,6 +249,41 @@ test("relay roles are validated and saved", async () => {
     assert.equal((await call("/api/relay", { body: { ch: 3, action: "pulse" } })).status, 200);
 });
 
+test("door sensors: GPIO, magnet and debounce", async () => {
+    const cfg = (await call("/api/relays/config")).json;
+    delete cfg.sensor_gpio_options;
+    // Defaults: present, 50 ms, as the firmware.
+    assert.equal(cfg.door.closed_sensor_active, "present");
+    assert.equal(cfg.door.open_sensor_active, "present");
+    assert.equal(cfg.door.sensor_debounce_ms, 50);
+
+    const set = door => call("/api/relays/config", { body: { ...cfg, door: { ...cfg.door, ...door } } });
+    assert.equal((await set({ closed_sensor_gpio: 3 })).status, 400); // not offered
+    assert.match((await set({ closed_sensor_gpio: 4, open_sensor_gpio: 4 })).json.error, /different/);
+    assert.equal((await set({ closed_sensor_active: "sometimes" })).status, 400);
+    assert.equal((await set({ sensor_debounce_ms: 5 })).status, 400);
+    assert.equal((await set({ sensor_debounce_ms: 501 })).status, 400);
+    assert.equal((await set({ sensor_debounce_ms: 12.5 })).status, 400);
+
+    assert.equal((await set({ closed_sensor_gpio: 4, open_sensor_gpio: 5, open_sensor_active: "absent", sensor_debounce_ms: 120 })).status, 200);
+    let back = (await call("/api/relays/config")).json.door;
+    assert.equal(back.closed_sensor_gpio, 4);
+    assert.equal(back.open_sensor_gpio, 5);
+    assert.equal(back.closed_sensor_active, "present");
+    assert.equal(back.open_sensor_active, "absent");
+    assert.equal(back.sensor_debounce_ms, 120);
+    assert.equal((await call("/api/status")).json.door.sensors, true);
+
+    // A page from before 0.1.4 leaves the new fields out: they go back to the defaults.
+    const old = structuredClone(cfg);
+    for (const k of ["closed_sensor_active", "open_sensor_active", "sensor_debounce_ms"]) delete old.door[k];
+    assert.equal((await call("/api/relays/config", { body: old })).status, 200);
+    back = (await call("/api/relays/config")).json.door;
+    assert.equal(back.open_sensor_active, "present");
+    assert.equal(back.sensor_debounce_ms, 50);
+    assert.equal(back.closed_sensor_gpio, null);
+});
+
 test("Wi-Fi and device name", async () => {
     assert.equal((await call("/api/wifi", { body: { ssid: "" } })).status, 400);
     assert.equal((await call("/api/wifi", { body: { ssid: "X", password: "short" } })).status, 400);
