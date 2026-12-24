@@ -12,7 +12,7 @@
     <tr><td>Remote model</td><td>ESP32-S3-Touch-AMOLED-1.75C with RelayControl-Remote firmware 0.3.2</td></tr>
     <tr><td>Works with</td><td>Garage Door Guru GD-RFO12 receiver, Apple Home, Alexa</td></tr>
     <tr><td>Document number</td><td>RC-UM-001</td></tr>
-    <tr><td>Issue</td><td>Issue 1, December 2026</td></tr>
+    <tr><td>Issue</td><td>Issue 2, December 2026</td></tr>
   </table>
 </div>
 
@@ -99,6 +99,16 @@
 <p>Neither clears the admin password, relay settings or app pairings.</p>
 <h2>Touchscreen remote</h2>
 <figure>{{fig:remote}}<figcaption id='f-remote'>Touchscreen remote</figcaption></figure>
+<table><caption id='t-rbtn'>Remote buttons</caption><thead><tr><th style="width:34mm">Button</th><th style="width:44mm">Action</th><th>Result</th></tr></thead><tbody>
+<tr><td rowspan="4"><b>PWR</b><br>Long, upper right</td><td>Press, when the remote is off</td><td>Switches the remote on.</td></tr>
+<tr><td>Tap</td><td>Switches the screen on or off.</td></tr>
+<tr><td>Hold for 2 seconds</td><td>Switches the remote off.</td></tr>
+<tr><td>Hold for 6 seconds</td><td>Forces it off, if it has stopped responding.</td></tr>
+<tr><td rowspan="4"><b>BOOT</b><br>Small, lower right</td><td>Tap, on a door page</td><td>Checks the doors now.</td></tr>
+<tr><td>Tap, on a settings page</td><td>Goes back to the doors.</td></tr>
+<tr><td>Double-click</td><td>Opens the settings pages ({{ref:s-rset}}).</td></tr>
+<tr><td>Hold for 3 seconds</td><td>Opens the setup network ({{ref:s-rwifi}}).</td></tr></tbody></table>
+<p>If the screen is dimmed or off, the first touch or press of BOOT only wakes it. For the on-screen buttons, see {{ref:s-ruse}}.</p>
 <p>The remote runs on its battery or USB-C power. It works one or two doors, each with its own controller. It uses your home Wi-Fi and does not need Apple Home or Alexa.</p>
 <h2>Guru receiver and handsets</h2>
 <p>The Garage Door Guru GD-RFO12 receiver has three wires: COM, CH1 and CH2. It stays connected to the operator, side by side with the controller, so its radio handsets keep working. The two do not communicate. The controller learns that a handset has moved the door only if reed switches are fitted.</p>
@@ -302,7 +312,7 @@
 <div class="box note"><b>NOTE</b><ul><li>The setup network closes after 5 minutes without use.</li><li>If the remote cannot find the controller by hostname, use its IP address, and reserve that address in your router.</li></ul></div>
 <h2>Change the remote's setup</h2>
 <p>Hold BOOT for 3 seconds and join its network again. A blank access code keeps the current one. A blank network changes only the doors. Enter <code>none</code> as an address to remove that door.</p>
-<h2>Remote settings</h2>
+<h2 id='s-rset'>Remote settings</h2>
 <p>Double-click BOOT, then swipe sideways between the pages. Press BOOT once to go back.</p>
 <figure><div class="screens"><div><img src="img/remote-on-battery.png">On battery</div><div><img src="img/remote-plugged-in.png">Plugged in</div><div><img src="img/remote-sound.png">Sound</div><div><img src="img/remote-wifi.png">Wi-Fi</div><div><img src="img/remote-battery.png">Battery</div><div><img src="img/remote-update-available.png">Device, with an update</div><div><img src="img/remote-reset.png">Factory reset</div></div><figcaption id='f-rset'>Remote settings pages (example values)</figcaption></figure>
 <table><caption id='t-rset'>Display and power settings, as supplied</caption><thead><tr><th>Setting</th><th>On battery</th><th>Plugged in</th></tr></thead><tbody>
@@ -338,7 +348,7 @@
 <ul><li>Press the garage door tile to open or close.</li><li>Say "Hey Siri, open the garage door". The iPhone must be unlocked first.</li><li>Apple Home has no Stop for garage doors. Pressing the tile while the door moves reverses it, after a 1-second stop. To stop it and leave it stopped, use the web page, a remote or the wall button.</li></ul>
 <h2>Alexa</h2>
 <ul><li>Say "Alexa, open the garage door" or "Alexa, close the garage door".</li><li>If open from Alexa is turned off, Alexa reports that opening did not work.</li></ul>
-<h2>Touchscreen remote</h2>
+<h2 id='s-ruse'>Touchscreen remote</h2>
 <figure><div class="screens"><div><img src="img/remote-closed.png">Closed: hold to open</div><div><img src="img/remote-holding.png">Keep holding until the ring fills</div><div><img src="img/remote-opening.png">Opening: tap to stop</div><div><img src="img/remote-open.png">Open: hold to close</div><div><img src="img/remote-stopped.png">Stopped part-way: choose</div><div><img src="img/remote-both-closed.png">Both doors</div><div><img src="img/remote-unreachable.png">Controller not answering</div><div><img src="img/remote-obstruction.png">Did not reach the end in time</div></div><figcaption id='f-ruse'>Remote screens in use</figcaption></figure>
 <ul><li><b>Wake:</b> touch the screen or press a button. If it is off, press PWR. The first touch only wakes it.</li><li><b>Open or close:</b> hold the button for 1 second until the ring fills. Let go early to cancel.</li><li><b>Stop:</b> tap <b>STOP</b>.</li><li><b>Change door:</b> swipe sideways. The third page works both doors together, and needs both controllers answering.</li><li><b>"No reply: check the door":</b> the command was sent, but the door may or may not have moved. Look at the door before pressing again.</li></ul>
 <h2>Guru handsets</h2>
