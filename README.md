@@ -10,6 +10,8 @@ It needs no cloud service or account of its own. Commands stay on your home netw
 
 > **Status: early releases.** Wi‑Fi, the web page, Apple Home, Alexa (Matter) and signed updates over the network run on a real board, tested on the bench ([bring-up results](docs/BRINGUP.md#results)). Not yet tested with a real opener: the wiring, travel time and pulse length, door sensors, Alexa voice control, rolling back from a faulty update, and recovery from power cuts. Check those before relying on it. The [simulator](sim/README.md) runs the same web page and pairs with Apple Home on a Mac.
 
+The [installation and user manual](docs/manual/RelayControl-manual.pdf) (PDF) covers wiring, setup, the touchscreen remote, testing and troubleshooting.
+
 ## Contents
 
 - [How it works](#how-it-works)
@@ -49,7 +51,7 @@ The door is a **Garage Door Opener** tile, the same as a certified opener:
 - CarPlay shows a garage button as you arrive home.
 - Away from home, and for automations, you need an Apple home hub (HomePod or Apple TV).
 
-Apple Home has no Stop button for garage doors. Tapping while the door is moving sends the opposite command, which most openers treat as stop. Stop is also on the web page.
+Apple Home has no Stop button for garage doors. Tapping while the door is moving reverses it: the controller stops the door, waits a second, then sends it the other way. To stop it and leave it stopped, use the web page.
 
 To add it: in the Home app, **Add Accessory**, then scan the HomeKit QR code on the controller's **Apple Home** tab. It isn't certified by Apple, so tap **Add Anyway** when asked.
 
@@ -146,7 +148,7 @@ The web page is plain HTTP on your home network. Keep the controller on a networ
 
 The controller has no sensor on the door by default, so it works out the position from what it was told: after **open**, it says Opening for the travel time, then Open. Measure your door's travel and set it on the Relays tab.
 
-It can't know about the door being moved some other way: the wall button, a remote, the opener reversing on an obstacle, or a press the opener missed. After a power cut it assumes the door is closed.
+It can't know about the door being moved some other way: the wall button, a remote, the opener reversing on an obstacle, or a press the opener missed. After a power cut it assumes the door is where it last came to rest (open or closed).
 
 For a true position, fit a **reed switch** at the closed position (and optionally the open one) and enable it on the Relays tab. The state then comes from the switch, and Apple Home is told about an obstruction if the door doesn't arrive in time.
 

@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en-GB">
+<head><meta charset="utf-8"><title>RelayControl garage door controller: installation and user manual</title><link rel="stylesheet" href="manual.css"></head>
+<body>
+<div class="cover">
+  <div class="band"><p class="title">RelayControl</p><p class="sub">Garage door controller and touchscreen remote</p></div>
+  <div class="stripe"></div>
+  {{fig:cover}}
+  <p class="kind">Installation and user manual</p>
+  <table>
+    <tr><td>Controller model</td><td>ESP32-S3-Relay-6CH with RelayControl firmware 0.1.4</td></tr>
+    <tr><td>Remote model</td><td>ESP32-S3-Touch-AMOLED-1.75C with RelayControl-Remote firmware 0.3.2</td></tr>
+    <tr><td>Works with</td><td>Garage Door Guru GD-RFO12 receiver, Apple Home, Alexa</td></tr>
+    <tr><td>Document number</td><td>RC-UM-001</td></tr>
+    <tr><td>Issue</td><td>Issue 1, December 2026</td></tr>
+  </table>
+</div>
+
+<p class="toch">Contents</p>
+{{toc}}
+
+<h1 id='s-safety'>Safety</h1>
+<p>Read this section before you install or use the controller. Keep this manual with the equipment.</p>
+<table><caption id='t-signal'>Signal words</caption><thead><tr><th style="width:22mm">Word</th><th>Meaning</th><th style="width:22mm">Word</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><b>DANGER</b></td><td>Will cause death or serious injury.</td><td><b>CAUTION</b></td><td>Could cause minor injury or damage.</td></tr>
+<tr><td><b>WARNING</b></td><td>Could cause death or serious injury.</td><td><b>NOTE</b></td><td>Useful information.</td></tr></tbody></table>
+<h2>Electrical safety</h2>
+<div class="box danger"><b>DANGER: MAINS VOLTAGE</b><ul>
+<li>A door operator contains mains voltage. Isolate it at the supply, and prove it dead, before you open its cover or touch its terminals.</li>
+<li>If you are not competent to work inside mains equipment, have a qualified electrician do the wiring.</li>
+<li>Connect the controller only to the operator's low-voltage wall-button terminals. Never connect it to the motor or to mains terminals.</li></ul></div>
+<h2>Moving door</h2>
+<div class="box warning"><b>WARNING: CRUSHING</b><ul>
+<li>The controller only presses the operator's buttons. It does not detect people or objects. The operator's own safety devices, such as force limits and safety beams, must be fitted and working.</li>
+<li>Do not use the controller to replace, bypass or silence any safety device.</li>
+<li>Phones, voice assistants and remotes can move the door when nobody is watching it. Keep people, pets and vehicles clear, and operate the door only where you can see it unless its safety devices protect the whole opening.</li>
+<li>Keep the wall buttons working, so the door can always be stopped at the door.</li>
+<li>Tell everyone who uses the garage that the door can start without warning. Keep remotes away from children.</li></ul></div>
+<h2>Before first use</h2>
+<div class="box warning"><b>WARNING: COMMISSION BEFORE USE</b><p>Do not use the controller on a door until it has passed every test in {{ref:s-testing}}. Door direction, stopping, travel time and pulse length depend on the operator and must be proved on site. The supplied settings are only a start.</p></div>
+<h2>Equipment care</h2>
+<div class="box caution"><b>CAUTION</b><ul>
+<li>Install indoors, in a dry place, away from heat and from flammable vapour.</li>
+<li>Never connect a sensor input to 5 V, to the supply or to the operator's terminals. The inputs are 3.3 V.</li>
+<li>Switch the controller off before connecting or moving any wire.</li>
+<li>Touch an earthed metal object before handling the open circuit board.</li></ul></div>
+
+<h1 id='s-overview'>Overview</h1>
+<p>The controller opens, closes and stops a powered garage door. It does this by bridging the operator's wall-button terminals for about half a second, just as a wall button does. It connects to your home Wi-Fi and needs no cloud account of its own.</p>
+<figure class='snug'>{{fig:overview}}<figcaption id='f-overview'>System overview</figcaption></figure>
+<h2>Ways to work the door</h2>
+<table><caption id='t-ways'>Ways to work the door</caption><thead><tr><th>Method</th><th>How it connects</th><th>Open</th><th>Close</th><th>Stop</th></tr></thead><tbody>
+<tr><td>Apple Home, Siri</td><td>HomeKit, as a garage door</td><td>Yes</td><td>Yes</td><td>By reversing, see {{ref:s-use-apple}}</td></tr>
+<tr><td>Alexa</td><td>Matter, as an open/close cover</td><td>Yes, can be turned off</td><td>Yes</td><td>Use another method</td></tr>
+<tr><td>Web page</td><td>Browser on your home network</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Touchscreen remote</td><td>Your home Wi-Fi</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Guru handsets</td><td>Radio to the Guru receiver</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+</tbody></table>
+<h2 id='s-position'>How the controller knows the door's position</h2>
+<p><b>Without reed switches</b> the position is assumed. After an open command the controller shows Opening for the travel time, then Open. It cannot see a Guru handset or a wall button move the door, or the door stop on an obstacle, so it can show the wrong position. After a power cut it assumes the last resting position it recorded.</p>
+<p><b>With reed switches</b> the position at each fitted end is real, whatever moved the door. Fit both for the best result.</p>
+<div class="box warning"><b>WARNING: POSITION CAN BE WRONG</b><p>Without reed switches, never rely on the displayed position to decide that the door is closed, secure or clear. If you use Guru handsets, fit reed switches.</p></div>
+
+<h1>Product description</h1>
+<h2>Controller</h2>
+<figure>{{fig:front}}<figcaption id='f-front'>Controller, cover on</figcaption></figure>
+<table><caption id='t-front'>Controller parts</caption><thead><tr><th style="width:10mm">No.</th><th style="width:42mm">Part</th><th>Use</th></tr></thead><tbody>
+<tr><td>1</td><td>RS485 terminals</td><td>Not used. Leave empty.</td></tr>
+<tr><td>2</td><td>Power terminals</td><td>7–36 V DC supply, marked + and −.</td></tr>
+<tr><td>3</td><td>Indicators</td><td>PWR shows power. RGB is the status light ({{ref:t-led}}). TXD and RXD are not used.</td></tr>
+<tr><td>4</td><td>USB-C socket</td><td>First installation. Can also power the controller (5 V, 1 A).</td></tr>
+<tr><td>5</td><td>Buzzer</td><td>Beeps at start-up, on Identify and when BOOT is held.</td></tr>
+<tr><td>6</td><td>RESET button</td><td>Restarts the controller. Settings are kept.</td></tr>
+<tr><td>7</td><td>BOOT button</td><td>Hold to open the setup network ({{ref:t-boot}}).</td></tr>
+<tr><td>8</td><td>Antenna connector</td><td>SMA female. Fit the antenna before use.</td></tr>
+<tr><td>9</td><td>Cover</td><td>Lift off to reach the sensor connections.</td></tr>
+<tr><td>10</td><td>Relay terminals</td><td>Three for each relay: NO, COM and NC. CH1 and CH2 work the door.</td></tr>
+<tr><td>11</td><td>Fixing holes</td><td>Four, 5 mm. The case also clips to a mounting rail.</td></tr></tbody></table>
+<figure>{{fig:open}}<figcaption id='f-open'>Controller, cover off, relays at the top</figcaption></figure>
+<table><caption id='t-open'>Parts under the cover</caption><thead><tr><th style="width:10mm">No.</th><th>Part</th><th style="width:10mm">No.</th><th>Part</th></tr></thead><tbody>
+<tr><td>1</td><td>Relay terminals, CH1 at the left</td><td>8</td><td>RESET button</td></tr>
+<tr><td>2</td><td>Relays CH1 to CH6</td><td>9</td><td>Buzzer</td></tr>
+<tr><td>3</td><td>Processor and Wi-Fi module</td><td>10</td><td>USB-C socket</td></tr>
+<tr><td>4</td><td>Upper header row (H2), not used</td><td>11</td><td>Indicators</td></tr>
+<tr><td>5</td><td>Lower header row (H1), for the reed switches</td><td>12</td><td>Power terminals</td></tr>
+<tr><td>6</td><td>Antenna connector</td><td>13</td><td>RS485 terminals, not used</td></tr>
+<tr><td>7</td><td>BOOT button</td><td></td><td></td></tr></tbody></table>
+<div class="box note"><b>NOTE</b><p>With the cover off and the relays at the top, the board is upside down compared with the cover lettering. CH1 is then at the left, and each relay's terminals read NC, COM, NO from left to right.</p></div>
+<h2 id='s-lights'>Status light and beeps</h2>
+<table><caption id='t-led'>Status light</caption><thead><tr><th>Light</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><span class="led" style="background:#e9ecef"></span>White, briefly</td><td>Starting. One short beep.</td></tr>
+<tr><td><span class="led" style="background:#339af0"></span>Blue, blinking slowly</td><td>The setup network is on.</td></tr>
+<tr><td><span class="led" style="background:#ffa94d"></span>Amber, steady</td><td>Not connected to Wi-Fi.</td></tr>
+<tr><td><span class="led" style="background:#51cf66"></span>Green, dim and steady</td><td>Connected to Wi-Fi. Normal.</td></tr>
+<tr><td><span class="led" style="background:#1971c2"></span>Bright blue, five quick blinks with beeps</td><td>Identify was pressed, to show which controller this is.</td></tr></tbody></table>
+<table><caption id='t-boot'>BOOT button, with the controller running</caption><thead><tr><th style="width:26mm">Hold for</th><th style="width:34mm">Sound</th><th>Result</th></tr></thead><tbody>
+<tr><td>5 seconds</td><td>One high beep</td><td>Opens the setup network for 15 minutes. The saved Wi-Fi is kept.</td></tr>
+<tr><td>10 seconds</td><td>Two low beeps after the first</td><td>Also forgets the saved Wi-Fi. The setup network stays on until a new network is joined.</td></tr></tbody></table>
+<p>Neither clears the admin password, relay settings or app pairings.</p>
+<h2>Touchscreen remote</h2>
+<figure>{{fig:remote}}<figcaption id='f-remote'>Touchscreen remote</figcaption></figure>
+<p>The remote runs on its battery or USB-C power. It works one or two doors, each with its own controller. It uses your home Wi-Fi and does not need Apple Home or Alexa.</p>
+<h2>Guru receiver and handsets</h2>
+<p>The Garage Door Guru GD-RFO12 receiver has three wires: COM, CH1 and CH2. It stays connected to the operator, side by side with the controller, so its radio handsets keep working. The two do not communicate. The controller learns that a handset has moved the door only if reed switches are fitted.</p>
+
+<h1 id='s-spec'>Specifications</h1>
+<table><caption id='t-spec'>Controller</caption><thead><tr><th style="width:58mm">Item</th><th>Value</th></tr></thead><tbody>
+<tr><td>Hardware</td><td>Waveshare ESP32-S3-Relay-6CH (SKU 26756)</td></tr>
+<tr><td>Supply</td><td>7–36 V DC on the screw terminals, or 5 V 1 A on USB-C</td></tr>
+<tr><td>Relays</td><td>6, each with one NO and one NC contact, volt-free</td></tr>
+<tr><td>Maximum contact rating</td><td>10 A at 250 V AC, 10 A at 30 V DC</td></tr>
+<tr><td>Used in this manual for</td><td>Low-voltage button inputs only (about 5 V DC)</td></tr>
+<tr><td>Door pulse</td><td>500 ms as supplied, adjustable 100–2000 ms</td></tr>
+<tr><td>Interlock</td><td>CH1 and CH2 cannot be on together, with a 300 ms minimum gap between them</td></tr>
+<tr><td>Door relay cut-off</td><td>2 seconds maximum on time</td></tr>
+<tr><td>Sensor inputs</td><td>2, 3.3 V, internal pull-up, for volt-free contacts to GND</td></tr>
+<tr><td>Wi-Fi</td><td>2.4 GHz only</td></tr>
+<tr><td>Bluetooth</td><td>Low Energy, used only while pairing with a Matter app</td></tr>
+<tr><td>Antenna</td><td>External, SMA female socket</td></tr>
+<tr><td>Size, with flanges</td><td>145 × 90 × 40 mm, without antenna</td></tr>
+<tr><td>Mounting</td><td>Rail clip, or four 5 mm holes</td></tr>
+<tr><td>Location</td><td>Indoors, dry</td></tr></tbody></table>
+<table><caption id='t-rspec'>Touchscreen remote</caption><thead><tr><th style="width:58mm">Item</th><th>Value</th></tr></thead><tbody>
+<tr><td>Hardware</td><td>Waveshare ESP32-S3-Touch-AMOLED-1.75C (SKU 33691 with battery, 33692 without)</td></tr>
+<tr><td>Display</td><td>1.75 inch round AMOLED touchscreen, 466 × 466 pixels</td></tr>
+<tr><td>Power</td><td>3.7 V lithium battery inside, charged by USB-C</td></tr>
+<tr><td>Wi-Fi</td><td>2.4 GHz, 802.11 b/g/n</td></tr>
+<tr><td>Size</td><td>55 mm diameter, 15.05 mm thick</td></tr>
+<tr><td>Doors</td><td>Up to 2, each with its own controller</td></tr>
+<tr><td>Controller firmware needed</td><td>0.1.3 or later</td></tr></tbody></table>
+<figure>{{fig:dims}}<figcaption id='f-dims'>Dimensions in millimetres</figcaption></figure>
+<p>Hardware ratings and dimensions are the board maker's published figures.</p>
+<h2>Network</h2>
+<table><caption id='t-net'>Network connections used on your home network</caption><thead><tr><th>Purpose</th><th>Port on the controller</th><th>From</th></tr></thead><tbody>
+<tr><td>Web page and touchscreen remote</td><td>TCP 80</td><td>Browsers and remotes</td></tr>
+<tr><td>Apple Home</td><td>TCP 51826</td><td>Apple devices and the home hub</td></tr>
+<tr><td>Alexa (Matter)</td><td>UDP 5540, over IPv6</td><td>Echo devices</td></tr>
+<tr><td>Finding devices by name</td><td>UDP 5353 (mDNS)</td><td>All of the above</td></tr></tbody></table>
+<p>The simplest arrangement is to keep everything on one network. If the controller is on a separate network for smart devices, the router must allow these connections and pass mDNS between the networks.</p>
+
+<h1>Parts and tools</h1>
+<table><caption id='t-parts'>Parts</caption><thead><tr><th style="width:62mm">Part</th><th style="width:22mm">Quantity</th><th>Notes</th></tr></thead><tbody>
+<tr><td>Controller with antenna</td><td>1</td><td>One for each door</td></tr>
+<tr><td>Power supply</td><td>1</td><td>7–36 V DC, or USB-C 5 V 1 A</td></tr>
+<tr><td>Cable to the operator, 3 cores</td><td>As needed</td><td>Low-voltage signal cable</td></tr>
+<tr><td>Touchscreen remote</td><td>Optional</td><td>One remote works two doors</td></tr>
+<tr><td>Reed switches with magnets</td><td>Optional, 2</td><td>Three-wire (COM, NO, NC) or normally open. Choose a rated gap to suit the door guides</td></tr>
+<tr><td>Cable to each reed switch</td><td>As needed</td><td>One twisted pair for each switch</td></tr>
+<tr><td>Female header leads</td><td>4</td><td>To connect the reed switches to the header pins</td></tr>
+<tr><td>Resistors 4.7–10 kΩ and 1 kΩ, capacitor 100 nF</td><td>One of each per sensor</td><td>Only for sensor cables over about 2 m, see {{ref:s-long}}</td></tr></tbody></table>
+<table><caption id='t-tools'>Tools</caption><thead><tr><th style="width:62mm">Tool</th><th>Use</th></tr></thead><tbody>
+<tr><td>Voltage tester and multimeter</td><td>Proving the supply dead, checking contacts and wiring</td></tr>
+<tr><td>Screwdrivers, wire strippers, drill</td><td>Mounting and wiring</td></tr>
+<tr><td>Computer with Chrome or Edge</td><td>First installation. Other browsers, phones and tablets cannot do it</td></tr>
+<tr><td>USB-C data cable</td><td>First installation. A charge-only cable does not work</td></tr>
+<tr><td>Phone</td><td>Setup and app pairing</td></tr>
+<tr><td>Stopwatch</td><td>Timing the door's travel</td></tr>
+<tr><td>DSO-510 oscilloscope</td><td>Optional, to measure the pulse ({{ref:a-pulse}})</td></tr></tbody></table>
+
+<h1 id='s-install'>Installation</h1>
+<h2>Order of work</h2>
+<ol class="steps"><li>Load the firmware and set up the controller on a bench, with nothing connected to its relays ({{ref:s-firmware}} and {{ref:s-setup}}). Then do the bench tests ({{ref:t-bench}}).</li><li>Mount the controller.</li><li>Wire it to the operator, and fit the reed switches if used ({{ref:s-wiring}}).</li><li>Test and adjust it ({{ref:s-testing}}).</li><li>Add the apps and the remote ({{ref:s-apple}} to {{ref:s-remote}}).</li></ol>
+<h2 id='s-firmware'>Load the controller's firmware</h2>
+<p>You do this once. Later updates arrive over Wi-Fi.</p>
+<div class="box caution"><b>CAUTION</b><p>Disconnect all relay wires first. Do not load firmware with the door operator connected.</p></div>
+<ol class="steps">
+<li>On the computer, open <b>markab.github.io/RelayControl</b> in Chrome or Edge.</li>
+<li>Connect the controller to the computer with the USB-C data cable.</li>
+<li>Press <b>Install RelayControl</b>. Choose the serial port, usually named <b>USB JTAG/serial debug unit</b>.</li>
+<li>Follow the prompts and wait for the installation to finish.</li>
+<li>Press <b>Install RelayControl</b> again, choose the same port, then choose <b>Logs &amp; console</b>.</li>
+<li>Press the controller's RESET button. The console shows the setup network's name and password. Write both down.</li></ol>
+<div class="box note"><b>NOTE</b><ul>
+<li>If the installer cannot connect, hold BOOT while plugging in the USB cable, let go and try again.</li>
+<li>On a controller already in use, leave <b>Erase device</b> unticked to keep its settings and pairings. Erasing makes it a new device with a new setup password and new pairing codes.</li></ul></div>
+<h2>Choose a position</h2>
+<ul><li>Near the operator, indoors, dry, and out of reach of children.</li><li>Where the 2.4 GHz Wi-Fi signal is good, with the antenna clear of metal.</li><li>Where only trusted people can reach it. Anyone who can connect a USB cable can replace its firmware.</li><li>With space to remove the cover and to reach the BOOT button.</li></ul>
+<h2>Mount the controller</h2>
+<ol class="steps"><li>Clip the case to a mounting rail, or mark and drill for the four fixing holes. Do not drill with the case in place.</li><li>Fix the case firmly. Vibration can loosen terminals.</li><li>Screw the antenna on finger-tight.</li></ol>
+
+<h1 id='s-wiring'>Wiring</h1>
+<div class="box danger"><b>DANGER: MAINS VOLTAGE</b><p>Isolate the door operator at the supply and prove it dead before wiring. Switch the controller off as well.</p></div>
+<h2>How the relay contacts work</h2>
+<p>Each relay has three terminals. The door uses COM and NO only, so nothing is pressed when the controller is off or starting.</p>
+<figure>{{fig:contacts}}<figcaption id='f-contacts'>Relay contacts, cover lettering upright</figcaption></figure>
+<p>Before wiring, check with a multimeter on its continuity range, with the relay at rest: COM to NC is connected, and COM to NO is not.</p>
+<h2>Connect the door operator</h2>
+<p>The controller connects to the same three operator terminals as the Guru receiver. Leave the receiver's wires in place.</p>
+<figure>{{fig:wiring}}<figcaption id='f-wiring'>Controller, Guru receiver and door operator</figcaption></figure>
+<table><caption id='t-wiring'>Operator connections</caption><thead><tr><th>Operator terminal</th><th>Controller terminals</th><th>Guru receiver wire</th><th>Function</th></tr></thead><tbody>
+<tr><td><b>COM</b></td><td>COM of CH1 <b>and</b> COM of CH2</td><td>COM</td><td>Common</td></tr>
+<tr><td><b>CH1</b></td><td>NO of CH1</td><td>CH1</td><td>Up, or stop while moving</td></tr>
+<tr><td><b>CH2</b></td><td>NO of CH2</td><td>CH2</td><td>Down, or stop while moving</td></tr></tbody></table>
+<ol class="steps">
+<li>With the operator isolated, find its COM, CH1 and CH2 wall-button terminals. The Guru receiver's three wires go to them.</li>
+<li>Run a wire from the operator's COM to the controller's CH1 COM. Add a short link from CH1 COM to CH2 COM.</li>
+<li>Run a wire from the operator's CH1 to the controller's CH1 <b>NO</b>.</li>
+<li>Run a wire from the operator's CH2 to the controller's CH2 <b>NO</b>.</li>
+<li>Leave both NC terminals empty.</li>
+<li>Pull each wire gently to check it is held. Make sure no strands touch the next terminal.</li>
+<li>With both supplies still off, check that COM is not connected to CH1 or CH2 at the operator end.</li></ol>
+<div class="box caution"><b>CAUTION: DO NOT USE NC</b><p>A wire in NC holds the button pressed all the time the relay is at rest.</p></div>
+<div class="box note"><b>NOTE</b><p>With the operator powered and nothing pressed, expect about 5 V DC between COM and CH1. If you find a much higher voltage or any AC voltage, stop: these are not the wall-button terminals described here.</p></div>
+<h2>Connect the power</h2>
+<ol class="steps"><li>Connect a 7–36 V DC supply to the power terminals: positive to <b>+</b>, negative to <b>−</b>. Or use a 5 V 1 A USB-C supply. Use one or the other.</li><li>Do not take power from the operator's button terminals.</li><li>Leave the supply off until all the wiring is finished.</li></ol>
+<div class="box note"><b>NOTE</b><p>CH5 and CH6 may click briefly at power-up. This is normal for this board. Do not use them for a door.</p></div>
+
+<h2 id='s-reed'>Fit the reed switches (optional)</h2>
+<p>A reed switch is a contact worked by a magnet. Two switches tell the controller when the door is fully closed and fully open.</p>
+<figure>{{fig:reed}}<figcaption id='f-reed'>Three-wire reed switch: use COM and NO</figcaption></figure>
+<p>Confirm the wires with a multimeter before fitting. COM and NO must connect when the magnet is close and separate when it is moved away. Cut back and insulate the unused NC wire. With the magnet setting on <b>present</b>, a broken wire then never reports the door as closed.</p>
+<figure>{{fig:door}}<figcaption id='f-door'>Reed switch positions on a roller door, seen from inside</figcaption></figure>
+<ol class="steps">
+<li>Fix one magnet to the inside face of the bottom slat, near one edge. Check that it clears the guide and rolls up without catching.</li>
+<li>With the door fully closed, fix the CLOSED switch to the fixed guide or frame beside the magnet.</li>
+<li>With the door fully open, fix the OPEN switch beside the magnet's new position.</li>
+<li>Keep the gap within the switch's rated distance. Steel doors and guides can shorten it, so test before drilling.</li>
+<li>Route the cables clear of the moving door, the motor and mains cables.</li></ol>
+<div class="box note"><b>NOTE</b><p>If the bottom slat rolls into the housing when the door is open, choose the lowest point near the top where the magnet is still beside the guide. If that is not practical, fit the CLOSED switch only.</p></div>
+<h2>Connect the reed switches</h2>
+<ol class="steps">
+<li>Switch the controller off. Undo the fixings in the four corner holes and lift the cover off.</li>
+<li>Turn the board so that the relays are at the top. Find the <b>lower</b> header row. The pin names are printed beside it.</li>
+<li>Connect the wires as shown in {{ref:f-header}} and {{ref:t-sensors}}. A reed switch has no polarity: either wire can go to GND.</li>
+<li>Check every connection against the printed names. Lead the cables out without trapping them, and refit the cover.</li></ol>
+<figure>{{fig:header}}<figcaption id='f-header'>Reed switch connections</figcaption></figure>
+<table><caption id='t-sensors'>Reed switch connections</caption><thead><tr><th>Switch</th><th>COM wire</th><th>NO wire</th><th>Setting on the Relays tab</th></tr></thead><tbody>
+<tr><td><b>CLOSED</b> (door down)</td><td>GND, pin 18</td><td>IO4, pin 15</td><td>Closed sensor: <b>GPIO 4</b></td></tr>
+<tr><td><b>OPEN</b> (door up)</td><td>GND, pin 13</td><td>IO5, pin 14</td><td>Open sensor: <b>GPIO 5</b></td></tr></tbody></table>
+<div class="box caution"><b>CAUTION</b><p>Pins 1, 2, 4, 5 and 11 carry supply voltages. A wire on the wrong pin can damage the board. The connections in {{ref:t-sensors}} suit cables up to about 2 m. For longer cables see {{ref:s-long}}.</p></div>
+
+<h1 id='s-setup'>Controller setup</h1>
+<h2>First setup</h2>
+<ol class="steps">
+<li>Power the controller. The status light blinks blue.</li>
+<li>On a phone or computer, join the Wi-Fi network <code>RelayControl-XXXX</code>. XXXX differs on each controller. Use the password you wrote down in {{ref:s-firmware}}.</li>
+<li>If the phone warns that the network has no internet, stay connected.</li>
+<li>Open <code>http://192.168.4.1</code> in the browser.</li>
+<li>Choose an admin password of 8 to 64 characters and press <b>Set password</b>.</li></ol>
+<figure><img class="shot" src="img/web-first-password.png" style="width:70mm"><figcaption id='f-first'>Setting the admin password</figcaption></figure>
+<div class="box note"><b>NOTE</b><p>Keep the password safe. There is no default, and a forgotten password can only be cleared by erasing the controller. The first password can only be set from the setup network.</p></div>
+<h2 id='s-wifi'>Connect to your Wi-Fi</h2>
+<ol class="steps"><li>Open the <b>Wi-Fi</b> tab and press <b>Scan for networks</b>. Only 2.4 GHz networks appear.</li><li>Choose your network, type its password and press <b>Save and reconnect</b>.</li><li>Return the phone to your home Wi-Fi. When the status light is green, open <code>http://relaycontrol-xxxx.local</code>, using your controller's own four characters, and log in.</li></ol>
+<figure><img class="shot" src="img/web-wifi.png" style="width:128mm"><figcaption id='f-wifi'>Wi-Fi tab, Change network</figcaption></figure>
+<p>If the network does not work, the setup network returns after 2 minutes so you can correct the details.</p>
+<h2>Name the controller</h2>
+<p>On the <b>Wi-Fi</b> tab, under <b>Name</b>, enter a name such as "Left garage". Do this before adding the apps: they take the name once, when the controller is added. Changing the hostname changes the web page's address.</p>
+<figure><img class="shot" src="img/web-name.png" style="width:120mm"><figcaption id='f-name'>Wi-Fi tab, Name</figcaption></figure>
+<h2 id='s-door-settings'>Door settings</h2>
+<p>Open the <b>Relays</b> tab. Relay 1 opens the door and relay 2 closes it, as supplied. Set the values under <b>Garage door</b>, then press <b>Save</b>.</p>
+<figure><img class="shot" src="img/web-door-settings.png" style="width:150mm"><figcaption id='f-doorset'>Relays tab, Garage door settings, with both reed switches set</figcaption></figure>
+<table><caption id='t-doorset'>Garage door settings</caption><thead><tr><th style="width:44mm">Setting</th><th style="width:26mm">Range</th><th style="width:24mm">Supplied</th><th>What to do</th></tr></thead><tbody>
+<tr><td>Pulse length</td><td>100–2000 ms</td><td>500 ms</td><td>Start at 500. Match the Guru receiver's pulse if the operator misses presses ({{ref:a-pulse}}).</td></tr>
+<tr><td>Travel time</td><td>3–120 s</td><td>20 s</td><td>Time a full open and a full close. Enter the longer, rounded up.</td></tr>
+<tr><td>To stop a moving door</td><td>Same or opposite button</td><td>Same</td><td>Change only if the test in {{ref:s-testing}} shows the operator needs it.</td></tr>
+<tr><td>Closed sensor, Open sensor</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td><td>GPIO 4 for closed, GPIO 5 for open.</td></tr>
+<tr><td>Sensor is active when the magnet is *</td><td>Present, absent</td><td>Present</td><td>Leave on present for COM and NO wiring.</td></tr>
+<tr><td>Sensor debounce *</td><td>10–500 ms</td><td>50 ms</td><td>Raise it if the state flickers.</td></tr></tbody></table>
+<p>* Needs controller firmware 0.1.4 or later. Earlier versions behave as "present".</p>
+<div class="box warning"><b>WARNING</b><p>With a sensor set to <b>absent</b>, a broken or unplugged wire looks the same as the door being at that end. The door could show as closed when it is open.</p></div>
+<h2>Other relays</h2>
+<p>Relays 3 to 6 can work other low-voltage equipment. Each becomes its own device in the apps. Changing these roles may mean removing the controller from the apps and adding it again.</p>
+<figure><img class="shot" src="img/web-relay-roles.png" style="width:128mm"><figcaption id='f-roles'>Relays tab, Relay roles, with relay 3 set as a light</figcaption></figure>
+<table><caption id='t-roles'>Relay roles</caption><thead><tr><th>Role</th><th>Action</th><th>Apple Home</th><th>Alexa</th></tr></thead><tbody>
+<tr><td>Door: open / up</td><td>Pulses to open</td><td rowspan="2">Garage door</td><td rowspan="2">Open/close cover</td></tr>
+<tr><td>Door: close / down</td><td>Pulses to close</td></tr>
+<tr><td>Momentary button</td><td>On for its pulse (100–10000 ms), then off</td><td colspan="2">Switch that turns itself off</td></tr>
+<tr><td>Switch</td><td>Stays on until turned off</td><td>Switch</td><td>Plug</td></tr>
+<tr><td>Light</td><td>Stays on until turned off</td><td>Light</td><td>Light</td></tr>
+<tr><td>Unused</td><td>Never on in normal use</td><td colspan="2">Not shown</td></tr></tbody></table>
+
+<h2 id='s-apple'>Add to Apple Home</h2>
+<figure><img class="shot" src="img/web-homekit.png" style="width:135mm"><figcaption id='f-hk'>Apple Home tab. The code shown is an example and does not work</figcaption></figure>
+<ol class="steps"><li>On the controller's web page, open the <b>Apple Home</b> tab.</li><li>On the iPhone, open the Home app, press <b>+</b> and choose <b>Add Accessory</b>.</li><li>Scan the code on the page, or choose <b>More options</b> and type the setup code.</li><li>Press <b>Add Anyway</b> when told the accessory is not certified.</li><li>Choose a room and finish.</li></ol>
+<p>To use the door away from home, or in automations, you need an Apple home hub (a HomePod or Apple TV).</p>
+<h2 id='s-alexa'>Add to Alexa</h2>
+<figure><img class="shot" src="img/web-matter.png" style="width:135mm"><figcaption id='f-mt'>Alexa / Matter tab. The code shown is an example and does not work</figcaption></figure>
+<ol class="steps"><li>On the web page, open the <b>Alexa / Matter</b> tab.</li><li>In the Alexa app choose <b>Devices</b>, <b>+</b>, <b>Add Device</b>, <b>Other</b>, <b>Matter</b>.</li><li>Confirm that the device has a Matter logo, then scan the code on the page or type its number.</li><li>If Alexa asks for a Wi-Fi network, choose the one the controller uses.</li><li>Rename the new device "Garage door" in the Alexa app.</li></ol>
+<p>The door appears as an open/close cover, because Alexa has no garage door type for Matter. Do not add the controller to Apple Home with the Matter code, or the door appears twice.</p>
+<div class="box warning"><b>WARNING: ALEXA DOES NOT ASK FOR A PIN</b><p>Anyone an Echo can hear could open the door. To prevent this, untick <b>Allow open from Alexa and Matter</b> and press <b>Save</b>. Alexa can then close the door but not open it.</p></div>
+<figure><img class="shot" src="img/web-matter-settings.png" style="width:128mm"><figcaption id='f-mts'>Alexa / Matter tab, Settings</figcaption></figure>
+<p>Leave <b>Show the door in Matter apps as</b> on <b>Window covering</b>. To add a second Matter app, press <b>Open pairing window</b> first.</p>
+<h2>Firmware updates</h2>
+<ol class="steps"><li>Open the <b>Firmware</b> tab and press <b>Check for update</b>.</li><li>If there is a new version, press <b>Install update</b> and confirm.</li><li>Do not switch off. The controller restarts by itself and keeps its settings and pairings.</li></ol>
+<p>Nothing installs unless you ask. Only signed firmware is accepted, and a version that fails its start-up check is replaced by the previous one.</p>
+<h2 id='s-reset'>Factory reset</h2>
+<p>On the <b>Firmware</b> tab, type <code>factory reset</code> and press <b>Factory reset</b>. This erases the Wi-Fi, admin password, relay settings, remotes' keys and pairings. Remove the controller from Apple Home and Alexa too. If you have forgotten the password, load the firmware again with <b>Erase device</b> ticked ({{ref:s-firmware}}).</p>
+
+<h1 id='s-remote'>Remote setup</h1>
+<h2>Load the remote's firmware</h2>
+<p>You do this once.</p>
+<div class="box caution"><b>CAUTION</b><p>Unplug any controller from the computer first. The two look the same in the list of ports, and installing on the wrong one replaces its firmware.</p></div>
+<ol class="steps"><li>Open <b>markab.github.io/RelayControl-Remote</b> in Chrome or Edge.</li><li>Connect the remote with a USB-C data cable.</li><li>Press <b>Install RelayControl-Remote</b>, choose its port and follow the prompts.</li></ol>
+<h2 id='s-key'>Create an access code</h2>
+<p>Each remote needs its own code from each controller it works. A code can only open, close, stop and read the door.</p>
+<ol class="steps"><li>On the controller's web page, open the <b>Security</b> tab and find <b>Remotes</b>.</li><li>Type a name, such as "Hall remote", and press <b>Create access key</b>.</li><li>Press <b>Copy code</b>. The code is shown only once. Treat it like a door key.</li><li>Note the controller's hostname from its <b>Wi-Fi</b> tab, for example <code>relaycontrol-a1b2.local</code>.</li><li>For a second door, repeat on the second controller.</li></ol>
+<figure><img class="shot" src="img/web-remotes.png" style="width:125mm"><figcaption id='f-key'>Security tab, Remotes. The code shown is an example and does not work</figcaption></figure>
+<p>A controller accepts up to four remotes.</p>
+<h2 id='s-rwifi'>Connect the remote</h2>
+<figure><div class="screens"><div><img src="img/remote-setup.png">Setup screen</div><div><img src="img/remote-start.png">Start-up, with a name</div><div><img src="img/remote-closed.png">Ready</div></div><figcaption id='f-rsetup'>Remote setup screens (example network and names)</figcaption></figure>
+<ol class="steps"><li>Press PWR to switch the remote on. The first time, it shows a QR code and the password of its own network, <code>Door-Remote-XXXX</code>. If it does not, hold BOOT for 3 seconds.</li><li>On the phone that has the access code, scan the QR code, or join the network with the password shown.</li><li>If a page does not open by itself, open <code>http://172.31.71.1</code>.</li><li>Choose your home Wi-Fi and type its password.</li><li>If you like, enter whose remote it is, up to 20 letters.</li><li>For door 1, enter the controller's hostname or IP address, and paste its access code. Do the same for door 2, or leave it blank.</li><li>Save. The remote joins your Wi-Fi and shows the door.</li></ol>
+<div class="box note"><b>NOTE</b><ul><li>The setup network closes after 5 minutes without use.</li><li>If the remote cannot find the controller by hostname, use its IP address, and reserve that address in your router.</li></ul></div>
+<h2>Change the remote's setup</h2>
+<p>Hold BOOT for 3 seconds and join its network again. A blank access code keeps the current one. A blank network changes only the doors. Enter <code>none</code> as an address to remove that door.</p>
+<h2>Remote settings</h2>
+<p>Double-click BOOT, then swipe sideways between the pages. Press BOOT once to go back.</p>
+<figure><div class="screens"><div><img src="img/remote-on-battery.png">On battery</div><div><img src="img/remote-plugged-in.png">Plugged in</div><div><img src="img/remote-sound.png">Sound</div><div><img src="img/remote-wifi.png">Wi-Fi</div><div><img src="img/remote-battery.png">Battery</div><div><img src="img/remote-update-available.png">Device, with an update</div><div><img src="img/remote-reset.png">Factory reset</div></div><figcaption id='f-rset'>Remote settings pages (example values)</figcaption></figure>
+<table><caption id='t-rset'>Display and power settings, as supplied</caption><thead><tr><th>Setting</th><th>On battery</th><th>Plugged in</th></tr></thead><tbody>
+<tr><td>Brightness</td><td>50%</td><td>50%</td></tr><tr><td>Dimmed brightness</td><td>20%</td><td>20%</td></tr><tr><td>Auto-dim after</td><td>15 seconds</td><td>30 seconds</td></tr><tr><td>Power off after</td><td>1 minute</td><td>15 minutes</td></tr></tbody></table>
+<h2>Update or reset the remote</h2>
+<p><b>Update:</b> open the <b>Device</b> page. If a version is offered, hold <b>Hold to install</b> until the ring fills. The remote needs USB power or at least half a battery, and the door must not be moving.</p>
+<p><b>Factory reset:</b> open the last page and hold <b>Hold to reset</b> for 5 seconds. This erases the networks, doors, access codes and settings.</p>
+<h2 id='s-lost'>If a remote is lost</h2>
+<div class="box warning"><b>WARNING</b><p>Whoever has the remote can open the door. At once, open the <b>Security</b> tab on each controller and press <b>Remove</b> beside the remote's name. Then change your Wi-Fi password, because the remote stores it unencrypted.</p></div>
+<h2 id='s-guru'>Pair a Guru handset</h2>
+<ol class="steps"><li>Press the receiver's <b>Data</b> button 3 times.</li><li>Hold a button on the handset for 10 seconds.</li><li>Press any button on the handset.</li><li>Test the handset's buttons with the door in sight.</li></ol>
+<p>To delete <b>all</b> paired handsets, hold the receiver's <b>Data</b> button for 10 seconds. The receiver's own manual takes priority if it differs.</p>
+
+<h1 id='s-use'>Using the door</h1>
+<div class="box warning"><b>WARNING: CRUSHING</b><p>Watch the door until it has stopped moving. Keep everyone clear.</p></div>
+<h2>Web page</h2>
+<figure><img class="shot" src="img/web-control.png" style="width:120mm"><figcaption id='f-control'>Control tab</figcaption></figure>
+<p>Press <b>Open</b>, <b>Stop</b> or <b>Close</b>. The bar shows the estimated position. <b>Identify</b> blinks the light and beeps, to show which controller you are using. The <b>Pulse</b> buttons press one relay for testing.</p>
+<h2>What the controller does</h2>
+<table><caption id='t-behave'>Response to commands</caption><thead><tr><th>Door state shown</th><th>Command</th><th>Result</th></tr></thead><tbody>
+<tr><td>Closed or Stopped</td><td>Open</td><td>Pulses CH1</td></tr>
+<tr><td>Open or Stopped</td><td>Close</td><td>Pulses CH2</td></tr>
+<tr><td>Opening or Closing</td><td>Stop</td><td>Pulses once to stop</td></tr>
+<tr><td>Opening or Closing</td><td>The opposite direction</td><td>Stops, waits 1 second, then reverses</td></tr>
+<tr><td>Already there, or already going there</td><td>The same command</td><td>Nothing</td></tr>
+<tr><td>Not moving</td><td>Stop</td><td>Nothing</td></tr></tbody></table>
+<table><caption id='t-states'>Door states</caption><thead><tr><th style="width:30mm">State</th><th>Meaning</th></tr></thead><tbody>
+<tr><td>Closed, Open</td><td>At that end: confirmed if that end has a reed switch, otherwise assumed.</td></tr>
+<tr><td>Opening, Closing</td><td>Moving, or assumed to be moving until the travel time ends.</td></tr>
+<tr><td>Stopped</td><td>Stopped part-way.</td></tr>
+<tr><td>Obstructed</td><td>The door did not reach its reed switch within 5 seconds of the travel time. Check the door before trying again.</td></tr></tbody></table>
+<h2 id='s-use-apple'>Apple Home and Siri</h2>
+<ul><li>Press the garage door tile to open or close.</li><li>Say "Hey Siri, open the garage door". The iPhone must be unlocked first.</li><li>Apple Home has no Stop for garage doors. Pressing the tile while the door moves reverses it, after a 1-second stop. To stop it and leave it stopped, use the web page, a remote or the wall button.</li></ul>
+<h2>Alexa</h2>
+<ul><li>Say "Alexa, open the garage door" or "Alexa, close the garage door".</li><li>If open from Alexa is turned off, Alexa reports that opening did not work.</li></ul>
+<h2>Touchscreen remote</h2>
+<figure><div class="screens"><div><img src="img/remote-closed.png">Closed: hold to open</div><div><img src="img/remote-holding.png">Keep holding until the ring fills</div><div><img src="img/remote-opening.png">Opening: tap to stop</div><div><img src="img/remote-open.png">Open: hold to close</div><div><img src="img/remote-stopped.png">Stopped part-way: choose</div><div><img src="img/remote-both-closed.png">Both doors</div><div><img src="img/remote-unreachable.png">Controller not answering</div><div><img src="img/remote-obstruction.png">Did not reach the end in time</div></div><figcaption id='f-ruse'>Remote screens in use</figcaption></figure>
+<ul><li><b>Wake:</b> touch the screen or press a button. If it is off, press PWR. The first touch only wakes it.</li><li><b>Open or close:</b> hold the button for 1 second until the ring fills. Let go early to cancel.</li><li><b>Stop:</b> tap <b>STOP</b>.</li><li><b>Change door:</b> swipe sideways. The third page works both doors together, and needs both controllers answering.</li><li><b>"No reply: check the door":</b> the command was sent, but the door may or may not have moved. Look at the door before pressing again.</li></ul>
+<h2>Guru handsets</h2>
+<p>The handsets work as before, even when the Wi-Fi or the controller is off. Without reed switches the controller does not know that a handset has moved the door ({{ref:s-position}}).</p>
+<h2 id='s-resync'>Correct a wrong position</h2>
+<p>If there are no reed switches and the state shown is wrong, a command may do nothing, because the controller believes the door is already there. With the door in sight:</p>
+<ol class="steps"><li>Send the command for where the door <b>really</b> is. For example, if it is open but shows Closed, press <b>Open</b>. Most operators ignore a press towards the end they are already at.</li><li>Wait for the travel time to finish. The state is now correct.</li></ol>
+
+<h1 id='s-testing'>Testing</h1>
+<p>Do tests 1 to 4 on the bench and the rest after installation, in order. Repeat them after any change to the wiring or the operator.</p>
+<div class="box warning"><b>WARNING: CRUSHING</b><p>Stand where you can see the whole door and reach its wall button or isolator. Keep everyone else away. Start with the door part-way open, so it can move safely either way.</p></div>
+<h2>Before connecting the operator</h2>
+<table class="tick"><caption id='t-bench'>Bench tests</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
+<tr><td>1</td><td>Power up the controller</td><td>One short beep. CH1 and CH2 do not click.</td><td>☐</td></tr>
+<tr><td>2</td><td>Wait for Wi-Fi</td><td>Status light is green.</td><td>☐</td></tr>
+<tr><td>3</td><td>Press <b>Pulse</b> on relay 1, then relay 2, with a multimeter across COM and NO</td><td>Each connects briefly, then opens.</td><td>☐</td></tr>
+<tr><td>4</td><td>Press RESET</td><td>Neither CH1 nor CH2 clicks.</td><td>☐</td></tr></tbody></table>
+<h2 id='s-direction'>Direction and stopping</h2>
+<table class="tick"><caption id='t-dir'>Direction and stopping</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
+<tr><td>5</td><td>Restore the operator's power</td><td>The door does not move.</td><td>☐</td></tr>
+<tr><td>6</td><td>Press the wall button and a Guru handset</td><td>Both still work.</td><td>☐</td></tr>
+<tr><td>7</td><td>Door stopped part-way. Press <b>Pulse</b> on relay 1</td><td>The door goes <b>up</b>. Stop it with the wall button.</td><td>☐</td></tr>
+<tr><td>8</td><td>Door stopped part-way. Press <b>Pulse</b> on relay 2</td><td>The door goes <b>down</b>. Stop it with the wall button.</td><td>☐</td></tr>
+<tr><td>9</td><td>Close the door fully and make the controller show Closed ({{ref:s-resync}}). Press <b>Open</b>, then <b>Stop</b> part-way</td><td>The door stops and stays stopped.</td><td>☐</td></tr>
+<tr><td>10</td><td>Press <b>Close</b>, then <b>Stop</b> part-way</td><td>The door stops and stays stopped.</td><td>☐</td></tr>
+<tr><td>11</td><td>Press <b>Open</b>, then <b>Close</b> while it is moving</td><td>The door stops, pauses, then closes.</td><td>☐</td></tr>
+<tr><td>12</td><td>Test the operator's own safety devices as its manual describes</td><td>The door stops or reverses.</td><td>☐</td></tr></tbody></table>
+<ul><li><b>If tests 7 and 8 go the wrong way:</b> isolate the operator and swap the wires in CH1 NO and CH2 NO. Or, on the <b>Relays</b> tab, swap the two door roles.</li><li><b>If the door does not stop in tests 9 or 10:</b> change <b>To stop a moving door</b> to the other choice, save and repeat.</li><li><b>If a press is sometimes missed:</b> see {{ref:a-pulse}}.</li></ul>
+<h2>Travel time and sensors</h2>
+<table class="tick"><caption id='t-travel'>Travel time and sensors</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
+<tr><td>13</td><td>Time a full open and a full close. Enter the longer time</td><td>The state changes to Open or Closed as the door arrives.</td><td>☐</td></tr>
+<tr><td>14</td><td>Reed switches: close the door fully</td><td>Shows Closed on arrival.</td><td>☐</td></tr>
+<tr><td>15</td><td>Reed switches: open the door fully</td><td>Shows Open on arrival.</td><td>☐</td></tr>
+<tr><td>16</td><td>Reed switches: open and close with a Guru handset</td><td>Shows Opening, Open, Closing and Closed without a controller command.</td><td>☐</td></tr>
+<tr><td>17</td><td>Reed switches: with the door closed, unplug the CLOSED sensor</td><td>No longer shows Closed. Reconnect it.</td><td>☐</td></tr></tbody></table>
+<h2>Apps, remote and power</h2>
+<table class="tick"><caption id='t-apps'>Apps, remote and power</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
+<tr><td>18</td><td>Open and close from Apple Home and from Alexa</td><td>Works. If open from Alexa is turned off, only close works.</td><td>☐</td></tr>
+<tr><td>19</td><td>Open, stop and close from the touchscreen remote, each door and then both</td><td>The right door moves, and STOP stops it.</td><td>☐</td></tr>
+<tr><td>20</td><td>Switch the controller off and on</td><td>The door does not move. The light returns to green.</td><td>☐</td></tr>
+<tr><td>21</td><td>Switch the controller off and use a Guru handset</td><td>The handset still works the door.</td><td>☐</td></tr></tbody></table>
+<h2>Commissioning record</h2>
+<table class="fill"><caption id='t-record'>Commissioning record</caption><thead><tr><th>Item</th><th>As supplied</th><th>As installed</th></tr></thead><tbody>
+<tr><td>Voltage between COM and CH1, at rest</td><td>About 5 V DC expected</td><td></td></tr><tr><td>Relay 1 direction</td><td>Up</td><td></td></tr><tr><td>Guru receiver's pulse, CH1 and CH2</td><td>Not specified</td><td></td></tr><tr><td>Pulse length</td><td>500 ms</td><td></td></tr><tr><td>Travel time</td><td>20 s</td><td></td></tr><tr><td>To stop a moving door</td><td>Same button</td><td></td></tr><tr><td>Reed switches fitted, and gap</td><td>None</td><td></td></tr><tr><td>Controller firmware</td><td></td><td></td></tr><tr><td>Tested by, and date</td><td></td><td></td></tr></tbody></table>
+
+<h1 id='s-trouble'>Troubleshooting</h1>
+<table><caption id='t-tcon'>Controller and network</caption><thead><tr><th style="width:48mm">Problem</th><th style="width:52mm">Likely cause</th><th>Action</th></tr></thead><tbody>
+<tr><td>No lights</td><td>No power, or reversed polarity</td><td>Check the supply is 7–36 V DC, and check + and −.</td></tr>
+<tr><td>Installer finds no port</td><td>Charge-only cable or wrong browser</td><td>Use a data cable with Chrome or Edge. Hold BOOT while plugging in.</td></tr>
+<tr><td>Amber light</td><td>Wrong Wi-Fi password, weak signal or a 5 GHz-only network</td><td>Wait 2 minutes for the blue light, join the setup network and correct the Wi-Fi details. Check the antenna.</td></tr>
+<tr><td>Wi-Fi details are right but it will not join</td><td>A space at the start or end of the network name</td><td>Choose the network from the scan list. Do not type it.</td></tr>
+<tr><td>The <code>.local</code> address does not open</td><td>The device is on another network, or names are blocked</td><td>Join the same network, or use the IP address shown by your router.</td></tr>
+<tr><td>Login refused</td><td>Locked after 5 wrong passwords</td><td>Wait. The lock lasts 30 seconds at first, and up to 15 minutes.</td></tr>
+<tr><td>Setup network's password lost</td><td></td><td>Repeat steps 5 and 6 of {{ref:s-firmware}}.</td></tr>
+<tr><td>Admin password lost</td><td></td><td>See {{ref:s-reset}}.</td></tr></tbody></table>
+<table><caption id='t-tdoor'>Door</caption><thead><tr><th style="width:48mm">Problem</th><th style="width:52mm">Likely cause</th><th>Action</th></tr></thead><tbody>
+<tr><td>Relay clicks, door does not move</td><td>Wire in NC, loose wire or pulse too short</td><td>Check COM and NO. Then see {{ref:a-pulse}}.</td></tr>
+<tr><td>No click, and nothing happens</td><td>The controller believes the door is already there</td><td>See {{ref:s-resync}}.</td></tr>
+<tr><td>Door goes the wrong way</td><td>CH1 and CH2 exchanged</td><td>See {{ref:s-direction}}.</td></tr>
+<tr><td>Wall button and handsets stop working</td><td>A button input is held pressed</td><td>Isolate the operator. Check that nothing is in NC and no wires touch.</td></tr>
+<tr><td>Position is wrong after using a handset</td><td>No reed switches</td><td>Expected. Fit reed switches, or see {{ref:s-resync}}.</td></tr>
+<tr><td>Obstructed is shown but the door is fine</td><td>Travel time too short, or magnet too far from the switch</td><td>Time the door again. Check the gap and the wiring.</td></tr>
+<tr><td>State flickers</td><td>Weak magnet alignment, or a long sensor cable</td><td>Realign it. Raise the debounce. See {{ref:s-long}}.</td></tr>
+<tr><td>Shows Closed with the door open</td><td>Sensor wires shorted together, or the sensors are exchanged</td><td>Check the wiring and the sensor settings. With <b>absent</b> selected, also check for a broken wire.</td></tr></tbody></table>
+<table><caption id='t-tapp'>Apps and touchscreen remote</caption><thead><tr><th style="width:48mm">Problem</th><th style="width:52mm">Likely cause</th><th>Action</th></tr></thead><tbody>
+<tr><td>Apple Home shows No Response</td><td>The home hub or phone cannot reach the controller</td><td>Check the light is green. If you use separate networks, see {{ref:t-net}}.</td></tr>
+<tr><td>Alexa will not open the door</td><td>Open is turned off for Alexa</td><td>See {{ref:s-alexa}}.</td></tr>
+<tr><td>A new relay does not appear in an app</td><td>The app has kept the old list</td><td>Remove the controller from the app and add it again.</td></tr>
+<tr><td>Remote: <b>Can't reach</b></td><td>Controller off, or address not found</td><td>Check the controller. Use its IP address in the remote's setup.</td></tr>
+<tr><td>Remote: <b>Not allowed</b></td><td>The access code was removed or mistyped</td><td>Create a new code ({{ref:s-key}}).</td></tr>
+<tr><td>Remote: <b>Can't control</b></td><td>The controller's firmware is older than 0.1.3</td><td>Update the controller.</td></tr>
+<tr><td>Remote: <b>Not set up</b></td><td>No controller entered for that door</td><td>Hold BOOT for 3 seconds and add it.</td></tr>
+<tr><td>Remote does not switch on</td><td>Flat battery</td><td>Charge it by USB-C, then press PWR.</td></tr></tbody></table>
+
+<h1 class='app' id='a-settings'>Settings reference</h1>
+<table><caption id='t-allset'>All controller settings</caption><thead><tr><th>Tab</th><th>Setting</th><th>Range or choices</th><th>Supplied</th></tr></thead><tbody>
+<tr><td>Relays</td><td>Role, relay 1</td><td>See {{ref:t-roles}}</td><td>Door: open / up</td></tr>
+<tr><td>Relays</td><td>Role, relay 2</td><td>See {{ref:t-roles}}</td><td>Door: close / down</td></tr>
+<tr><td>Relays</td><td>Role, relays 3 to 6</td><td>See {{ref:t-roles}}</td><td>Unused</td></tr>
+<tr><td>Relays</td><td>Momentary button pulse</td><td>100–10000 ms</td><td>500 ms</td></tr>
+<tr><td>Relays</td><td>Door pulse length</td><td>100–2000 ms</td><td>500 ms</td></tr>
+<tr><td>Relays</td><td>Travel time</td><td>3–120 s</td><td>20 s</td></tr>
+<tr><td>Relays</td><td>To stop a moving door</td><td>Same button, opposite button</td><td>Same button</td></tr>
+<tr><td>Relays</td><td>Closed sensor, open sensor</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td></tr>
+<tr><td>Relays</td><td>Sensor active when the magnet is *</td><td>Present, absent</td><td>Present</td></tr>
+<tr><td>Relays</td><td>Sensor debounce *</td><td>10–500 ms</td><td>50 ms</td></tr>
+<tr><td>Wi-Fi</td><td>Network name and password</td><td>2.4 GHz network</td><td>None</td></tr>
+<tr><td>Wi-Fi</td><td>Device name</td><td>1–32 characters</td><td>Garage Door XXXX</td></tr>
+<tr><td>Wi-Fi</td><td>Hostname</td><td>1–32 of a–z, 0–9 and -</td><td><code>relaycontrol-xxxx</code></td></tr>
+<tr><td>Alexa / Matter</td><td>Allow open</td><td>On, off</td><td>On</td></tr>
+<tr><td>Alexa / Matter</td><td>Show the door as</td><td>Window covering, Matter 1.5 Closure</td><td>Window covering</td></tr>
+<tr><td>Security</td><td>Admin password</td><td>8–64 characters</td><td>None. You must set one</td></tr>
+<tr><td>Security</td><td>Remotes</td><td>Up to 4</td><td>None</td></tr></tbody></table>
+<p>* Controller firmware 0.1.4 or later.</p>
+<p>Fixed values: 1 second pause before reversing, 5 seconds allowed past the travel time before Obstructed is shown, 300 ms minimum gap between the door relays, 2 seconds maximum on time for a door relay.</p>
+
+<h1 class='app' id='a-gpio'>GPIO reference</h1>
+<table><caption id='t-gpio'>GPIO used by the controller</caption><thead><tr><th>Function</th><th>GPIO</th><th>Function</th><th>GPIO</th></tr></thead><tbody>
+<tr><td>Relay CH1 (door up/stop)</td><td>1</td><td>Status light (RGB)</td><td>38</td></tr>
+<tr><td>Relay CH2 (door down/stop)</td><td>2</td><td>Buzzer</td><td>21</td></tr>
+<tr><td>Relay CH3</td><td>41</td><td>BOOT button</td><td>0</td></tr>
+<tr><td>Relay CH4</td><td>42</td><td>RS485 TXD, not used</td><td>17</td></tr>
+<tr><td>Relay CH5, may click at power-up</td><td>45</td><td>RS485 RXD, not used</td><td>18</td></tr>
+<tr><td>Relay CH6, may click at power-up</td><td>46</td><td>Sensor inputs, selectable</td><td>4, 5, 6, 7, 15, 16</td></tr></tbody></table>
+<table><caption id='t-pins'>Header pins, relays at the top, numbered from the antenna end</caption><thead><tr><th>Pin</th><th>Lower row (H1)</th><th>Upper row (H2)</th><th>Pin</th><th>Lower row (H1)</th><th>Upper row (H2)</th></tr></thead><tbody>
+{{pins}}</tbody></table>
+
+<h1 class='app' id='a-cable'>Sensor cable runs</h1>
+<h2>Up to about 2 m</h2>
+<p>Connect the reed switch directly between its GPIO and GND, as in {{ref:f-header}}. The controller's internal pull-up is enough.</p>
+<h2 id='s-long'>Longer than about 2 m</h2>
+<p>A long cable can pick up interference from motors and mains wiring. Fit these three parts for <b>each</b> sensor, at the controller end.</p>
+<figure>{{fig:long}}<figcaption id='f-long'>Input circuit for a long sensor cable, one per sensor</figcaption></figure>
+<table><caption id='t-long'>Parts for each long sensor cable</caption><thead><tr><th>Part</th><th>Value</th><th>Connection</th><th>Purpose</th></tr></thead><tbody>
+<tr><td>R1</td><td>4.7–10 kΩ</td><td>Sensor wire to 3V3</td><td>Holds the cable firmly at 3.3 V</td></tr>
+<tr><td>R2</td><td>1 kΩ</td><td>In series, sensor wire to GPIO</td><td>Limits current into the input</td></tr>
+<tr><td>C1</td><td>100 nF</td><td>GPIO to GND</td><td>Filters out short spikes</td></tr></tbody></table>
+<ul><li>Use a twisted pair for each sensor.</li><li>Keep it away from mains and motor cables. Where they must cross, cross at a right angle.</li><li>Take 3V3 from a pin marked 3V3, never from 5V or VSYS.</li><li>If the state still flickers, raise the debounce to 100 ms or more.</li></ul>
+<div class="box note"><b>NOTE</b><p>This circuit is a recommended design. Prove it on site with tests 14 to 17 in {{ref:s-testing}}.</p></div>
+
+<h1 class='app' id='a-pulse'>Measuring the pulse with a DSO-510</h1>
+<p>Use this if the operator sometimes misses a press, or to match the controller's pulse to the Guru receiver's.</p>
+<div class="box danger"><b>DANGER: MAINS VOLTAGE</b><p>The operator must be powered for this measurement. Work only on the low-voltage button terminals. If mains parts are exposed near them, do not continue: have a qualified electrician do it.</p></div>
+<div class="box warning"><b>WARNING</b><p>The door will move. Keep clear of it. Run the oscilloscope on its battery, with its USB lead unplugged, so its ground clip is not tied to earth.</p></div>
+<figure>{{fig:scope}}<figcaption id='f-scope'>Expected trace and probe connections (illustration)</figcaption></figure>
+<ol class="steps"><li>With the operator isolated, connect the probe's ground clip to COM and its tip to CH1.</li><li>Set the probe switch to <b>X1</b>, and the channel to X1 and DC coupling.</li><li>Set 1 or 2 V per division, and 100 to 200 ms per division.</li><li>Set a <b>single</b> trigger on a <b>falling</b> edge at about 2.5 V.</li><li>Restore the operator's power. The trace should sit at about 5 V.</li><li>Arm the trigger and press the handset's up button once. The trace drops to about 0 V while the receiver presses the button.</li><li>Measure the time the trace stays low. Repeat three times and note the shortest and longest.</li><li>Isolate the operator, move the tip to CH2 and repeat with the down button.</li><li>On the <b>Relays</b> tab, set <b>Pulse length</b> to the longest measured time, rounded up to the next 50 ms. Save, and repeat tests 7 to 11.</li></ol>
+<p>If the trace stays low for as long as the handset is held, the receiver has no fixed pulse. Keep the controller at 500 ms.</p>
+
+<h1 class='app' id='a-about'>Security, sources and notices</h1>
+<h2>Security</h2>
+<ul><li>The web page is not encrypted. Use the controller only on a home network you trust, and never open its port to the internet.</li><li>Keep the setup network's password, the pairing codes and access codes private.</li><li>Before passing on a controller or remote, do a factory reset.</li></ul>
+<h2>Sources</h2>
+<ul><li>Controller firmware and support: github.com/markab/RelayControl</li><li>Remote firmware and support: github.com/markab/RelayControl-Remote</li><li>Hardware data: docs.waveshare.com, pages ESP32-S3-Relay-6CH and ESP32-S3-Touch-AMOLED-1.75C</li><li>Guru GD-RFO12 user manual: manuals.online/the-garage-door-guru/receiver/gd-rfo12/user-manual/1fizo</li></ul>
+<h2>Notices</h2>
+<p>The product drawings are illustrations and may differ in detail from the unit supplied. Example names, addresses and codes are not real.</p>
+<p>The firmware is supplied under the MIT licence, without warranty of any kind. It is not certified by, or affiliated with, Apple, Amazon, Waveshare or The Garage Door Guru. Apple Home, HomeKit, Siri, iPhone, HomePod and Apple TV are trademarks of Apple Inc. Alexa and Echo are trademarks of Amazon. Other names belong to their owners.</p>
+</body></html>
