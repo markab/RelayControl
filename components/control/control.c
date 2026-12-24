@@ -19,7 +19,6 @@ static const char *TAG = "control";
 #define DOOR_TEST_MAX_MS 2000
 #define MOMENTARY_MAX_MS 10000
 #define UNUSED_PULSE_MS 500
-#define SENSOR_STABLE_TICKS 5 /* 50 ms debounce */
 #define MAX_LISTENERS 4
 
 static SemaphoreHandle_t s_lock;
@@ -35,9 +34,7 @@ static uint32_t s_last_tick_ms;
 
 typedef struct {
     int gpio;
-    bool level_active; /* debounced */
-    bool raw_last;
-    uint8_t stable;
+    door_reed_t reed; /* debounce, and which way round (door_logic.c) */
 } sensor_t;
 static sensor_t s_closed_sensor = {.gpio = RC_NO_GPIO}, s_open_sensor = {.gpio = RC_NO_GPIO};
 
@@ -75,26 +72,17 @@ static bool door_pulse(void *ctx, door_input_t input, uint32_t ms)
     return true;
 }
 
-/* Reed switches close to ground; the input is pulled up, so low means "at the limit". */
+/* Reed switches connect the input to ground; it is pulled up, so low means the switch is
+ * closed. Whether closed means "at the limit" is the sensor's magnet setting. */
 static bool sensor_sample(sensor_t *s)
 {
     if (s->gpio == RC_NO_GPIO) {
         return false;
     }
-    bool raw = gpio_get_level(s->gpio) == 0;
-    if (raw != s->raw_last) {
-        s->raw_last = raw;
-        s->stable = 0;
-    } else if (s->stable < SENSOR_STABLE_TICKS) {
-        if (++s->stable == SENSOR_STABLE_TICKS && raw != s->level_active) {
-            s->level_active = raw;
-            return true;
-        }
-    }
-    return false;
+    return door_reed_sample(&s->reed, gpio_get_level(s->gpio) == 0);
 }
 
-static void sensor_setup(sensor_t *s, int gpio)
+static void sensor_setup(sensor_t *s, int gpio, bool absent_active, uint32_t debounce_ms)
 {
     if (s->gpio != RC_NO_GPIO) {
         gpio_reset_pin(s->gpio);
@@ -109,8 +97,8 @@ static void sensor_setup(sensor_t *s, int gpio)
         .pull_up_en = GPIO_PULLUP_ENABLE,
     };
     gpio_config(&io);
-    s->raw_last = s->level_active = gpio_get_level(gpio) == 0;
-    s->stable = SENSOR_STABLE_TICKS;
+    uint32_t ticks = (debounce_ms * 1000 + TICK_PERIOD_US - 1) / TICK_PERIOD_US;
+    door_reed_init(&s->reed, absent_active, (uint16_t)ticks, gpio_get_level(gpio) == 0);
 }
 
 static void update_position(uint32_t t)
@@ -184,7 +172,7 @@ static void tick_cb(void *arg)
         bool c = sensor_sample(&s_closed_sensor);
         bool o = sensor_sample(&s_open_sensor);
         if (c || o) {
-            door_logic_sensors(&s_door, s_closed_sensor.level_active, s_open_sensor.level_active, t);
+            door_logic_sensors(&s_door, s_closed_sensor.reed.active, s_open_sensor.reed.active, t);
         }
         door_logic_tick(&s_door, t);
     }
@@ -270,10 +258,12 @@ void control_apply(const rc_relays_t *cfg, door_state_t initial)
     dc.has_closed_sensor = cfg->door.closed_sensor_gpio != RC_NO_GPIO;
     dc.has_open_sensor = cfg->door.open_sensor_gpio != RC_NO_GPIO;
     door_logic_init(&s_door, &dc, initial, door_pulse, NULL);
-    sensor_setup(&s_closed_sensor, cfg->door.closed_sensor_gpio);
-    sensor_setup(&s_open_sensor, cfg->door.open_sensor_gpio);
+    sensor_setup(&s_closed_sensor, cfg->door.closed_sensor_gpio, cfg->door.closed_sensor_absent,
+                 cfg->door.sensor_debounce_ms);
+    sensor_setup(&s_open_sensor, cfg->door.open_sensor_gpio, cfg->door.open_sensor_absent,
+                 cfg->door.sensor_debounce_ms);
     if (s_door_enabled && (dc.has_closed_sensor || dc.has_open_sensor)) {
-        door_logic_sensors(&s_door, s_closed_sensor.level_active, s_open_sensor.level_active, t);
+        door_logic_sensors(&s_door, s_closed_sensor.reed.active, s_open_sensor.reed.active, t);
     }
     s_position = s_door.state == DOOR_OPEN ? 100 : 0;
     s_last_tick_ms = t;

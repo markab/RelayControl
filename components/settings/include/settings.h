@@ -51,7 +51,16 @@ typedef struct {
     door_stop_mode_t stop_mode;
     int closed_sensor_gpio; /* RC_NO_GPIO if not fitted */
     int open_sensor_gpio;
+    /* Which way round each switch reads: "at the limit" when the magnet is present (a
+     * normally open switch, closed by the magnet: the default) or absent. */
+    bool closed_sensor_absent;
+    bool open_sensor_absent;
+    uint32_t sensor_debounce_ms; /* RC_DEBOUNCE_MIN_MS..RC_DEBOUNCE_MAX_MS */
 } rc_door_cfg_t;
+
+#define RC_DEBOUNCE_DEFAULT_MS 50
+#define RC_DEBOUNCE_MIN_MS 10
+#define RC_DEBOUNCE_MAX_MS 500
 
 typedef struct {
     rc_channel_t ch[RC_CHANNELS];
@@ -74,8 +83,8 @@ typedef struct {
     rc_matter_type_t matter_type;
 } rc_settings_t;
 
-/* GPIOs offered for reed switches. Placeholder until bring-up confirms which header
- * pins are free on this board (README, bring-up checklist). */
+/* GPIOs offered for reed switches: on header H1 (4, 5, 6, 7) and H2 (15, 16), and used
+ * for nothing else on the ESP32-S3-Relay-6CH (Waveshare's schematic; docs/API.md). */
 extern const int RC_SENSOR_GPIO_OPTIONS[];
 extern const size_t RC_SENSOR_GPIO_OPTION_COUNT;
 

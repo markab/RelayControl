@@ -332,6 +332,58 @@ static void door_boot_sensor_contradicts_saved_state(void)
     CHECK_EQ(d.target, DOOR_OPEN);
 }
 
+/* ---------------- reed switch filter ---------------- */
+
+static void reed_present_debounce(void)
+{
+    door_reed_t r;
+    door_reed_init(&r, false, 5, false); /* magnet away: not at the limit */
+    CHECK(!r.active);
+    for (int i = 0; i < 4; i++) {
+        CHECK(!door_reed_sample(&r, true));
+    }
+    CHECK(!r.active);
+    CHECK(door_reed_sample(&r, true)); /* fifth reading in a row: 50 ms at 10 ms ticks */
+    CHECK(r.active);
+    CHECK(!door_reed_sample(&r, true)); /* no change reported twice */
+}
+
+static void reed_bounce_is_ignored(void)
+{
+    door_reed_t r;
+    door_reed_init(&r, false, 5, true);
+    CHECK(r.active);
+    for (int i = 0; i < 20; i++) { /* chatter shorter than the debounce */
+        CHECK(!door_reed_sample(&r, i % 2 == 0 ? false : true));
+    }
+    CHECK(r.active);
+    for (int i = 0; i < 4; i++) {
+        door_reed_sample(&r, false);
+    }
+    CHECK(r.active);
+    CHECK(door_reed_sample(&r, false));
+    CHECK(!r.active);
+}
+
+static void reed_absent_inverts(void)
+{
+    door_reed_t r;
+    door_reed_init(&r, true, 1, true); /* magnet holds the switch closed: not at the limit */
+    CHECK(!r.active);
+    CHECK(door_reed_sample(&r, false)); /* magnet gone (or the wire broken): at the limit */
+    CHECK(r.active);
+    door_reed_init(&r, true, 1, false);
+    CHECK(r.active);
+}
+
+static void reed_zero_ticks_is_one(void)
+{
+    door_reed_t r;
+    door_reed_init(&r, false, 0, false);
+    CHECK(door_reed_sample(&r, true));
+    CHECK(r.active);
+}
+
 int main(void)
 {
     RUN(relay_pulse_turns_off);
@@ -352,6 +404,10 @@ int main(void)
     RUN(door_obstruction_when_sensor_not_reached);
     RUN(door_external_movement_detected);
     RUN(door_boot_sensor_contradicts_saved_state);
+    RUN(reed_present_debounce);
+    RUN(reed_bounce_is_ignored);
+    RUN(reed_absent_inverts);
+    RUN(reed_zero_ticks_is_one);
     printf("\n%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

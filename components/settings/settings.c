@@ -59,6 +59,7 @@ static void defaults(rc_settings_t *c)
     c->relays.door.stop_mode = DOOR_STOP_SAME_INPUT;
     c->relays.door.closed_sensor_gpio = RC_NO_GPIO;
     c->relays.door.open_sensor_gpio = RC_NO_GPIO;
+    c->relays.door.sensor_debounce_ms = RC_DEBOUNCE_DEFAULT_MS;
     snprintf(c->name, sizeof(c->name), "Garage Door %s", id->suffix);
     snprintf(c->hostname, sizeof(c->hostname), "relaycontrol-%s", id->suffix);
     for (char *p = c->hostname; *p; p++) {
@@ -182,6 +183,9 @@ cJSON *settings_relays_to_json(const rc_relays_t *r)
     } else {
         cJSON_AddNumberToObject(d, "open_sensor_gpio", r->door.open_sensor_gpio);
     }
+    cJSON_AddStringToObject(d, "closed_sensor_active", r->door.closed_sensor_absent ? "absent" : "present");
+    cJSON_AddStringToObject(d, "open_sensor_active", r->door.open_sensor_absent ? "absent" : "present");
+    cJSON_AddNumberToObject(d, "sensor_debounce_ms", r->door.sensor_debounce_ms);
     return j;
 }
 
@@ -220,6 +224,25 @@ static bool get_gpio(const cJSON *o, const char *key, int *out)
             *out = RC_SENSOR_GPIO_OPTIONS[i];
             return true;
         }
+    }
+    return false;
+}
+
+/* "present" or "absent"; missing (settings saved before 0.1.4) means present. */
+static bool get_magnet(const cJSON *o, const char *key, bool *absent)
+{
+    const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
+    if (v == NULL) {
+        *absent = false;
+        return true;
+    }
+    if (cJSON_IsString(v) && strcmp(v->valuestring, "present") == 0) {
+        *absent = false;
+        return true;
+    }
+    if (cJSON_IsString(v) && strcmp(v->valuestring, "absent") == 0) {
+        *absent = true;
+        return true;
     }
     return false;
 }
@@ -318,6 +341,19 @@ bool settings_relays_from_json(const cJSON *j, rc_relays_t *out, char *err, size
     }
     if (r.door.closed_sensor_gpio != RC_NO_GPIO && r.door.closed_sensor_gpio == r.door.open_sensor_gpio) {
         FAIL("The two sensors need different GPIOs");
+    }
+    if (!get_magnet(door, "closed_sensor_active", &r.door.closed_sensor_absent)) {
+        FAIL("Closed sensor: active when the magnet is present or absent");
+    }
+    if (!get_magnet(door, "open_sensor_active", &r.door.open_sensor_absent)) {
+        FAIL("Open sensor: active when the magnet is present or absent");
+    }
+    if (cJSON_GetObjectItemCaseSensitive(door, "sensor_debounce_ms") == NULL) {
+        r.door.sensor_debounce_ms = RC_DEBOUNCE_DEFAULT_MS;
+    } else if (!get_int(door, "sensor_debounce_ms", RC_DEBOUNCE_MIN_MS, RC_DEBOUNCE_MAX_MS, &v)) {
+        FAIL("Sensor debounce must be a whole number from %d to %d ms", RC_DEBOUNCE_MIN_MS, RC_DEBOUNCE_MAX_MS);
+    } else {
+        r.door.sensor_debounce_ms = (uint32_t)v;
     }
     *out = r;
     return true;

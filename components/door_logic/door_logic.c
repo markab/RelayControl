@@ -202,3 +202,29 @@ const char *door_cmd_str(door_cmd_t c)
     }
     return "unknown";
 }
+
+/* ---------- reed switch filter ---------- */
+
+void door_reed_init(door_reed_t *r, bool absent_active, uint16_t ticks, bool switch_closed)
+{
+    r->absent_active = absent_active;
+    r->ticks = ticks ? ticks : 1;
+    r->raw_last = r->active = switch_closed != absent_active;
+    r->stable = r->ticks;
+}
+
+bool door_reed_sample(door_reed_t *r, bool switch_closed)
+{
+    bool raw = switch_closed != r->absent_active;
+    if (raw != r->raw_last) {
+        r->raw_last = raw;
+        r->stable = 1; /* this reading is the first of the new level */
+    } else if (r->stable < r->ticks) {
+        r->stable++;
+    }
+    if (r->stable >= r->ticks && raw != r->active) {
+        r->active = raw;
+        return true;
+    }
+    return false;
+}

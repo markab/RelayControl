@@ -91,6 +91,21 @@ void door_logic_sensors(door_logic_t *d, bool closed_active, bool open_active, u
 
 void door_logic_tick(door_logic_t *d, uint32_t now_ms);
 
+/* A reed switch input: debounce and which way round it is. Plain C, so the host tests
+ * cover it; control.c feeds it the GPIO level every tick. */
+typedef struct {
+    bool absent_active; /* true: "at the limit" when the magnet is away (switch open) */
+    uint16_t ticks;     /* readings in a row a change must hold for */
+    bool active;        /* debounced: at the limit */
+    bool raw_last;
+    uint16_t stable;
+} door_reed_t;
+
+/* Starts the filter already settled on the current reading. */
+void door_reed_init(door_reed_t *r, bool absent_active, uint16_t ticks, bool switch_closed);
+/* One reading; true when the debounced state changed. */
+bool door_reed_sample(door_reed_t *r, bool switch_closed);
+
 const char *door_state_str(door_state_t s);
 const char *door_cmd_str(door_cmd_t c);
 
