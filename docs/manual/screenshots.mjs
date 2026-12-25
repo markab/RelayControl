@@ -21,7 +21,7 @@ try {
     await page.route("**/api/status", async route => {
         const r = await route.fetch(); if (!r.ok()) return route.fulfill({ response: r });
         const s = await r.json();
-        Object.assign(s.device, { name: "Garage Door", hostname: "relaycontrol-a1b2", ip: "192.168.1.50", mac: "AA:BB:CC:DD:A1:B2", version: "0.1.4", uptime_s: 93784, rssi: -58, free_heap: 156000, simulated: false });
+        Object.assign(s.device, { name: "Garage Door", hostname: "relaycontrol-a1b2", ip: "192.168.1.50", mac: "AA:BB:CC:DD:A1:B2", version: "0.1.5", uptime_s: 93784, rssi: -58, free_heap: 156000, simulated: false });
         s.homekit.paired = true; s.matter.commissioned = true;
         if (door) Object.assign(s.door, door);
         json(route, s);
@@ -35,7 +35,7 @@ try {
         ? json(r, { ssid: "HomeNetwork", connected: true, ip: "192.168.1.50", rssi: -58, error: null, hostname: "relaycontrol-a1b2", name: "Garage Door" }) : r.continue());
     await page.route("**/api/remotes/add", r => json(r, { id: "0a1b2c3d", name: "Hall remote", code: "rc1-0a1b2c3d-" + "0123456789abcdef".repeat(4) }));
     await page.route("**/api/remotes", r => json(r, { remotes: [{ id: "0a1b2c3d", name: "Hall remote" }], max: 4 }));
-    await page.route("**/api/firmware", async r => r.request().method() === "GET" ? r.fetch().then(async x => json(r, { ...(await x.json()), version: "0.1.4" })) : r.continue());
+    await page.route("**/api/firmware", async r => r.request().method() === "GET" ? r.fetch().then(async x => json(r, { ...(await x.json()), version: "0.1.5" })) : r.continue());
     await page.goto(B); await page.waitForSelector("#view-setup:not([hidden])");
     await page.locator("#setup-form").screenshot({ path: OUT + "web-first-password.png" });
     await page.fill("#setup-form [name=password]", "sim-test-pass"); await page.fill("#setup-form [name=confirm]", "sim-test-pass");
