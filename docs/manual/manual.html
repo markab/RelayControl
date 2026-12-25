@@ -12,7 +12,7 @@
     <tr><td>Remote model</td><td>ESP32-S3-Touch-AMOLED-1.75C with RelayControl-Remote firmware 0.3.2</td></tr>
     <tr><td>Works with</td><td>Garage Door Guru GD-RFO12 receiver, Apple Home, Alexa</td></tr>
     <tr><td>Document number</td><td>RC-UM-001</td></tr>
-    <tr><td>Issue</td><td>Issue 3, December 2026</td></tr>
+    <tr><td>Issue</td><td>Issue 4, December 2026</td></tr>
   </table>
 </div>
 
@@ -109,7 +109,7 @@
 <tr><td>Double-click</td><td>Opens the settings pages ({{ref:s-rset}}).</td></tr>
 <tr><td>Hold for 3 seconds</td><td>Opens the setup network ({{ref:s-rwifi}}).</td></tr></tbody></table>
 <p>If the screen is dimmed or off, the first touch or press of BOOT only wakes it. For the on-screen buttons, see {{ref:s-ruse}}.</p>
-<p>The remote runs on its battery or USB-C power. It works one or two doors, each with its own controller. It uses your home Wi-Fi and does not need Apple Home or Alexa.</p>
+<p>The remote runs on its battery or USB-C power. It works one or two doors, each with its own controller. It uses your home Wi-Fi and does not need Apple Home or Alexa. An optional case is described in {{ref:s-case}}.</p>
 <h2>Guru receiver and handsets</h2>
 <p>The Garage Door Guru GD-RFO12 receiver has three wires: COM, CH1 and CH2. It stays connected to the operator, side by side with the controller, so its radio handsets keep working. The two do not communicate. The controller learns that a handset has moved the door only if reed switches are fitted.</p>
 
@@ -136,6 +136,7 @@
 <tr><td>Power</td><td>3.7 V lithium battery inside, charged by USB-C</td></tr>
 <tr><td>Wi-Fi</td><td>2.4 GHz, 802.11 b/g/n</td></tr>
 <tr><td>Size</td><td>55 mm diameter, 15.05 mm thick</td></tr>
+<tr><td>Size in the optional case</td><td>58.7 mm diameter, 17.4 mm thick, plus the lanyard loop</td></tr>
 <tr><td>Doors</td><td>Up to 2, each with its own controller</td></tr>
 <tr><td>Controller firmware needed</td><td>0.1.3 or later</td></tr></tbody></table>
 <figure>{{fig:dims}}<figcaption id='f-dims'>Dimensions in millimetres</figcaption></figure>
@@ -154,6 +155,7 @@
 <tr><td>Power supply</td><td>1</td><td>7–36 V DC, or USB-C 5 V 1 A</td></tr>
 <tr><td>Cable to the operator, 3 cores</td><td>As needed</td><td>Low-voltage signal cable</td></tr>
 <tr><td>Touchscreen remote</td><td>Optional</td><td>One remote works two doors</td></tr>
+<tr><td>Printed case and split ring, for the remote</td><td>Optional</td><td>Two printed parts. The ring must pass through a 3.8 mm hole, see {{ref:s-case}}</td></tr>
 <tr><td>Reed switches with magnets</td><td>Optional, 2</td><td>Three-wire (COM, NO, NC) or normally open. Choose a rated gap to suit the door guides</td></tr>
 <tr><td>Cable to each reed switch</td><td>As needed</td><td>One twisted pair for each switch</td></tr>
 <tr><td>Female header leads</td><td>4</td><td>To connect the reed switches to the header pins</td></tr>
@@ -346,6 +348,23 @@
 <h2>Update or reset the remote</h2>
 <p><b>Update:</b> open the <b>Device</b> page. If a version is offered, hold <b>Hold to install</b> until the ring fills. The remote needs USB power or at least half a battery, and the door must not be moving.</p>
 <p><b>Factory reset:</b> open the last page and hold <b>Hold to reset</b> for 5 seconds. This erases the networks, doors, access codes and settings.</p>
+<h2 id='s-case'>Fit the case (optional)</h2>
+<p>The case protects the remote and gives it a lanyard loop. It is 3D-printed in two parts, a <b>front shell</b> and a <b>back cap</b>, that twist and lock together without screws or glue. The screen, both buttons, USB-C socket, speaker and microphones stay clear, so the remote can be used and charged in its case.</p>
+<figure><div class="case"><div><img src="img/remote-case-exploded.png">Front shell, remote, back cap</div><div><img src="img/remote-case-front.png">Assembled, screen side</div><div><img src="img/remote-case-buttons-side.png">Lower button, speaker, upper button</div><div><img src="img/remote-case-back.png">Back, with the lanyard loop</div></div><figcaption id='f-case'>Remote case</figcaption></figure>
+<h3>Fit it</h3>
+<ol class="steps"><li>Hold the front shell with its screen opening facing down and its lanyard loop at the top.</li>
+<li>Lower the remote in, screen first. Line up the USB-C socket with the large opening opposite the loop, and the two buttons with theirs.</li>
+<li>Offer up the back cap with its loop about 30° anticlockwise of the shell's loop. It goes in only one way round. If it does not drop in, turn it until it does. Do not force it.</li>
+<li>Press the cap in and twist it <b>clockwise</b>, about 30°, until it clicks. The two halves of the loop now line up.</li>
+<li>Put a split ring through <b>both</b> halves of the loop. The ring stops the cap unscrewing. Fix any lanyard to the ring.</li>
+<li>Press PWR and BOOT, and plug in the USB-C cable, to check that nothing is blocked.</li></ol>
+<p><b>To remove it:</b> take out the split ring, twist the cap anticlockwise about 30°, and lift it off.</p>
+<h3>Print it</h3>
+<table><caption id='t-case'>Case printing</caption><thead><tr><th style="width:40mm">Item</th><th>Front shell</th><th>Back cap</th></tr></thead><tbody>
+<tr><td>Position on the printer</td><td>Screen side down</td><td>Back down</td></tr>
+<tr><td>Supports</td><td>Tree supports, from the build plate only, under the lanyard loop</td><td>None</td></tr>
+<tr><td>Material</td><td colspan="2">PETG. PLA is suitable for a trial fit only</td></tr></tbody></table>
+<div class="box note"><b>NOTE</b><p>This section describes case version 4.5. Its fit and lock were proved on a print of version 4.3. Version 4.5 moved the openings and re-spaced the lock, and had not been printed when this manual was issued. Print one and check it before making more.</p></div>
 <h2 id='s-lost'>If a remote is lost</h2>
 <div class="box warning"><b>WARNING</b><p>Whoever has the remote can open the door. At once, open the <b>Security</b> tab on each controller and press <b>Remove</b> beside the remote's name. Then change your Wi-Fi password, because the remote stores it unencrypted.</p></div>
 <h2 id='s-guru'>Pair a Guru handset</h2>
