@@ -180,12 +180,26 @@ function qrSvg(qr) {
 }
 
 // ---------- session / views ----------
+const views = { setup: $("#view-setup"), login: $("#view-login"), app: $("#view-app") };
+
+// The set-up and login forms are in the page only while in use. Left in, even hidden, they
+// make password managers offer to save a password when any other form is submitted.
 function show(view) {
-    for (const v of ["setup", "login", "app"]) $(`#view-${v}`).hidden = v !== view;
+    for (const v of ["setup", "login"]) {
+        if (v !== view) views[v].remove();
+        else if (!views[v].isConnected) views.app.before(views[v]);
+    }
+    for (const v in views) views[v].hidden = v !== view;
+}
+
+// Not on phones and tablets: iOS offers saved passwords when a field is tapped, which it
+// may not do if the page has already put the focus there.
+function focusPassword(form) {
+    if (!matchMedia("(pointer: coarse)").matches) $("[type=password]", form).focus();
 }
 
 function setNames(name) {
-    $$(".dev-name").forEach(e => (e.textContent = name));
+    for (const v of Object.values(views)) $$(".dev-name", v).forEach(e => (e.textContent = name));
     document.title = name;
 }
 
@@ -203,10 +217,10 @@ async function start() {
     setNames(s.name || "RelayControl");
     if (s.state === "setup") {
         show("setup");
-        $("#setup-form input").focus();
+        focusPassword($("#setup-form"));
     } else if (s.state === "login") {
         show("login");
-        $("#login-form input").focus();
+        focusPassword($("#login-form"));
     } else {
         csrf = s.csrf;
         show("app");
@@ -536,7 +550,7 @@ $("#wifi-scan").addEventListener("click", e =>
             const form = $("#wifi-form");
             $("#wifi-networks").replaceChildren(...(networks.length ? networks.map(n =>
                 el("li", {},
-                    el("button", { type: "button", class: "link", onclick: () => { form.ssid.value = n.ssid; noteSsidSpaces(); form.password.focus(); } }, showSpaces(n.ssid)),
+                    el("button", { type: "button", class: "link", onclick: () => { form.ssid.value = n.ssid; noteSsidSpaces(); form.wifi_key.focus(); } }, showSpaces(n.ssid)),
                     el("span", { class: "meta" }, [edgeSpaces(n.ssid), n.secure ? "secured" : "open", `${n.rssi} dBm`].filter(Boolean).join(" · ")))) :
                 [el("li", { class: "muted" }, "No networks found.")]));
         } finally {
@@ -551,9 +565,9 @@ $("#wifi-form").addEventListener("submit", e => {
     if (!confirm(`Switch the controller to “${showSpaces(f.ssid.value)}”${spaces ? ` (the name ${spaces})` : ""}? This page will lose its connection while it reconnects.`)) return;
     busy(f, async () => {
         const body = { ssid: f.ssid.value }; // untrimmed: a name can end in a space
-        if (f.password.value) body.password = f.password.value;
+        if (f.wifi_key.value) body.password = f.wifi_key.value;
         await api("wifi", body);
-        f.password.value = "";
+        f.wifi_key.value = "";
         toast("Saved. Reconnecting…");
     });
 });
