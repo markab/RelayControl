@@ -8,11 +8,11 @@
   {{fig:cover}}
   <p class="kind">Installation and user manual</p>
   <table>
-    <tr><td>Controller model</td><td>ESP32-S3-Relay-6CH with RelayControl firmware 0.1.5</td></tr>
+    <tr><td>Controller model</td><td>ESP32-S3-Relay-6CH with RelayControl firmware 0.1.6</td></tr>
     <tr><td>Remote model</td><td>ESP32-S3-Touch-AMOLED-1.75C with RelayControl-Remote firmware 0.3.2</td></tr>
     <tr><td>Works with</td><td>Garage Door Guru GD-RFO12 receiver, Apple Home, Alexa</td></tr>
     <tr><td>Document number</td><td>RC-UM-001</td></tr>
-    <tr><td>Issue</td><td>Issue 4, December 2026</td></tr>
+    <tr><td>Issue</td><td>Issue 5, December 2026</td></tr>
   </table>
 </div>
 
@@ -228,7 +228,14 @@
 <li>With the door fully open, fix the OPEN switch beside the magnet's new position.</li>
 <li>Keep the gap within the switch's rated distance. Steel doors and guides can shorten it, so test before drilling.</li>
 <li>Route the cables clear of the moving door, the motor and mains cables.</li></ol>
-<div class="box note"><b>NOTE</b><p>If the bottom slat rolls into the housing when the door is open, choose the lowest point near the top where the magnet is still beside the guide. If that is not practical, fit the CLOSED switch only.</p></div>
+<div class="box note"><b>NOTE</b><p>If the bottom slat rolls into the housing when the door is open, the magnet cannot rest beside the OPEN switch. Fit the switch where the magnet passes it just before the door stops, and set <b>At full travel, the door</b> to <b>goes past the switch</b> ({{ref:s-passes}}). If that is not practical, fit the CLOSED switch only.</p></div>
+<h2 id='s-passes'>If the door goes past a switch</h2>
+<p>Each switch should stay operated while the door rests at that end. If the door goes a little past the CLOSED switch, first try to keep a magnet beside it: use a longer magnet, or fix a second one just above the first.</p>
+<p>If that cannot be done, set <b>At full travel, the door</b> to <b>goes past the switch</b>. Each switch has its own setting. The controller then works like this:</p>
+<ul><li>The door shows Closed (or Open) as the magnet passes the switch, and keeps showing it when the magnet moves on.</li>
+<li>The next time the magnet passes, the door has started to leave that end, so it shows Opening (or Closing).</li>
+<li>If the magnet stays beside the switch for 3 seconds or more, the switch works as if the door stops at it.</li></ul>
+<div class="box warning"><b>WARNING</b><p>A CLOSED switch that the door goes past cannot confirm that the door is still closed. If it misses the magnet, or the door turns back while the magnet is beside it, the door could show as closed when it is open. Do not rely on it to decide that the door is secure.</p></div>
 <h2>Connect the reed switches</h2>
 <ol class="steps">
 <li>Switch the controller off. Undo the fixings in the four corner holes and lift the cover off.</li>
@@ -267,8 +274,9 @@
 <tr><td>To stop a moving door</td><td>Same or opposite button</td><td>Same</td><td>Change only if the test in {{ref:s-testing}} shows the operator needs it.</td></tr>
 <tr><td>Closed sensor and Open sensor, connected to</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td><td>GPIO 4 for closed, GPIO 5 for open.</td></tr>
 <tr><td>Active when the magnet is *</td><td>Present, absent</td><td>Present</td><td>Leave on present for COM and NO wiring.</td></tr>
-<tr><td>Debounce time *</td><td>10–500 ms</td><td>50 ms</td><td>Raise it if the state flickers.</td></tr></tbody></table>
-<p>* Needs controller firmware 0.1.4 or later. Earlier versions behave as "present". Version 0.1.4 has the same settings, arranged differently on the page.</p>
+<tr><td>At full travel, the door †</td><td>Stops at the switch, goes past the switch</td><td>Stops at the switch</td><td>Set for each switch. See {{ref:s-passes}}.</td></tr>
+<tr><td>Debounce time *</td><td>10–500 ms</td><td>50 ms</td><td>Raise it if the state flickers. Lower it if a switch that the door goes past is missed.</td></tr></tbody></table>
+<p>* Needs controller firmware 0.1.4 or later. Earlier versions behave as "present". Version 0.1.4 has the same settings, arranged differently on the page.<br>† Needs controller firmware 0.1.6 or later. Earlier versions behave as "stops at the switch".</p>
 <div class="box warning"><b>WARNING</b><p>With a sensor set to <b>absent</b>, a broken or unplugged wire looks the same as the door being at that end. The door could show as closed when it is open.</p></div>
 <h2>Other relays</h2>
 <p>Relays 3 to 6 can work other low-voltage equipment. Each becomes its own device in the apps. Changing these roles may mean removing the controller from the apps and adding it again.</p>
@@ -428,7 +436,7 @@
 <tr><td>14</td><td>Reed switches: close the door fully</td><td>Shows Closed on arrival.</td><td>☐</td></tr>
 <tr><td>15</td><td>Reed switches: open the door fully</td><td>Shows Open on arrival.</td><td>☐</td></tr>
 <tr><td>16</td><td>Reed switches: open and close with a Guru handset</td><td>Shows Opening, Open, Closing and Closed without a controller command.</td><td>☐</td></tr>
-<tr><td>17</td><td>Reed switches: with the door closed, unplug the CLOSED sensor</td><td>No longer shows Closed. Reconnect it.</td><td>☐</td></tr></tbody></table>
+<tr><td>17</td><td>Reed switches: with the door closed, unplug the CLOSED sensor</td><td>No longer shows Closed. Reconnect it. (Omit this test if the door goes past the switch.)</td><td>☐</td></tr></tbody></table>
 <h2>Apps, remote and power</h2>
 <table class="tick"><caption id='t-apps'>Apps, remote and power</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
 <tr><td>18</td><td>Open and close from Apple Home and from Alexa</td><td>Works. If open from Alexa is turned off, only close works.</td><td>☐</td></tr>
@@ -456,6 +464,8 @@
 <tr><td>Wall button and handsets stop working</td><td>A button input is held pressed</td><td>Isolate the operator. Check that nothing is in NC and no wires touch.</td></tr>
 <tr><td>Position is wrong after using a handset</td><td>No reed switches</td><td>Expected. Fit reed switches, or see {{ref:s-resync}}.</td></tr>
 <tr><td>Obstructed is shown but the door is fine</td><td>Travel time too short, or magnet too far from the switch</td><td>Time the door again. Check the gap and the wiring.</td></tr>
+<tr><td>Changes to Opening just after it closes, or to Closing just after it opens</td><td>The door goes past the switch</td><td>See {{ref:s-passes}}.</td></tr>
+<tr><td>Set to "goes past the switch", and shows the opposite of the real position</td><td>The switch missed the magnet, or saw it twice</td><td>Move the magnet closer. Lower the debounce if it is missed, raise it if it is seen twice. The state corrects itself when the door next reaches the other switch.</td></tr>
 <tr><td>State flickers</td><td>Weak magnet alignment, or a long sensor cable</td><td>Realign it. Raise the debounce. See {{ref:s-long}}.</td></tr>
 <tr><td>Shows Closed with the door open</td><td>Sensor wires shorted together, or the sensors are exchanged</td><td>Check the wiring and the sensor settings. With <b>absent</b> selected, also check for a broken wire.</td></tr></tbody></table>
 <table><caption id='t-tapp'>Apps and touchscreen remote</caption><thead><tr><th style="width:48mm">Problem</th><th style="width:52mm">Likely cause</th><th>Action</th></tr></thead><tbody>
@@ -479,6 +489,7 @@
 <tr><td>Relays</td><td>To stop a moving door</td><td>Same button, opposite button</td><td>Same button</td></tr>
 <tr><td>Relays</td><td>Closed sensor, open sensor</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td></tr>
 <tr><td>Relays</td><td>Sensor active when the magnet is *</td><td>Present, absent</td><td>Present</td></tr>
+<tr><td>Relays</td><td>At full travel, the door (each sensor) †</td><td>Stops at the switch, goes past the switch</td><td>Stops at the switch</td></tr>
 <tr><td>Relays</td><td>Sensor debounce *</td><td>10–500 ms</td><td>50 ms</td></tr>
 <tr><td>Wi-Fi</td><td>Network name and password</td><td>2.4 GHz network</td><td>None</td></tr>
 <tr><td>Wi-Fi</td><td>Device name</td><td>1–32 characters</td><td>Garage Door XXXX</td></tr>
@@ -487,7 +498,7 @@
 <tr><td>Alexa / Matter</td><td>Show the door as</td><td>Window covering, Matter 1.5 Closure</td><td>Window covering</td></tr>
 <tr><td>Security</td><td>Admin password</td><td>8–64 characters</td><td>None. You must set one</td></tr>
 <tr><td>Security</td><td>Remotes</td><td>Up to 4</td><td>None</td></tr></tbody></table>
-<p>* Controller firmware 0.1.4 or later.</p>
+<p>* Controller firmware 0.1.4 or later. † Controller firmware 0.1.6 or later.</p>
 <p>Fixed values: 1 second pause before reversing, 5 seconds allowed past the travel time before Obstructed is shown, 300 ms minimum gap between the door relays, 2 seconds maximum on time for a door relay.</p>
 
 <h1 class='app' id='a-gpio'>GPIO reference</h1>
