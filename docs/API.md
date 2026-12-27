@@ -80,7 +80,7 @@ For the admin (session and CSRF token, like everything else):
   "device": { "name": "Garage Door", "hostname": "relaycontrol-5d73", "ip": "192.168.1.50", "mac": "AA:BB:CC:DD:5D:73",
               "version": "0.1.0", "uptime_s": 5231, "rssi": -58, "free_heap": 81234, "simulated": false },
   "door":   { "enabled": true, "state": "closed", "target": "closed", "position": 0, "obstruction": false,
-              "sensors": false, "travel_s": 20 },
+              "sensors": false, "travel_s": 20, "open_travel_s": 20, "close_travel_s": 18 },
   "relays": [ { "ch": 1, "role": "door_open", "name": "", "on": false }, "... 6 entries" ],
   "homekit": { "paired": true },
   "matter":  { "commissioned": false }
@@ -88,7 +88,8 @@ For the admin (session and CSRF token, like everything else):
 ```
 
 - Door `state`: `closed`, `opening`, `open`, `closing` or `stopped`.
-- `position` is percent open. Without sensors it is estimated from the travel time.
+- `position` is percent open. Without sensors it is estimated from the travel time for that direction.
+- `open_travel_s` and `close_travel_s` are the full travel times each way (0.1.7 and later). `travel_s` is the longer of the two.
 
 | Method and path | Body | Effect |
 |---|---|---|
@@ -110,7 +111,7 @@ For the admin (session and CSRF token, like everything else):
     { "ch": 5, "role": "unused",     "name": "",            "pulse_ms": 500 },
     { "ch": 6, "role": "unused",     "name": "",            "pulse_ms": 500 }
   ],
-  "door": { "pulse_ms": 500, "travel_s": 20, "stop_mode": "same",
+  "door": { "pulse_ms": 500, "travel_s": 20, "open_travel_s": 20, "close_travel_s": 18, "stop_mode": "same",
             "closed_sensor_gpio": null, "open_sensor_gpio": null,
             "closed_sensor_active": "present", "open_sensor_active": "present",
             "closed_sensor_travel": "stops", "open_sensor_travel": "stops",
@@ -140,7 +141,7 @@ A sensor connects its GPIO to GND; the controller pulls the input up. `closed_se
 - `name` is 0–32 characters. It is required for `momentary`, `switch` and `light`.
 - Momentary `pulse_ms` is 100–10000.
 - `door.pulse_ms` is 100–2000.
-- `door.travel_s` is 3–120.
+- `door.open_travel_s` and `door.close_travel_s` are 3–120. Either one left out: `door.travel_s` is used for it, as sent by a client from before 0.1.7. Otherwise `travel_s` is ignored.
 - `door.stop_mode` is `same` or `opposite`: which input stops a moving door.
 - A sensor GPIO is `null` or one of `sensor_gpio_options`, and the two differ.
 - `closed_sensor_active` and `open_sensor_active` are `present` or `absent`. Left out: `present`.

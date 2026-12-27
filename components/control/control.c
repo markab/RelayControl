@@ -105,7 +105,8 @@ static void update_position(uint32_t t)
 {
     uint32_t dt = t - s_last_tick_ms;
     s_last_tick_ms = t;
-    float travel = (float)s_cfg.door.travel_s * 1000.0f;
+    uint32_t travel_s = s_door.state == DOOR_OPENING ? s_cfg.door.open_travel_s : s_cfg.door.close_travel_s;
+    float travel = (float)travel_s * 1000.0f;
     switch (s_door.state) {
     case DOOR_OPEN:
         s_position = 100;
@@ -258,7 +259,8 @@ void control_apply(const rc_relays_t *cfg, door_state_t initial)
     door_cfg_t dc;
     door_cfg_defaults(&dc);
     dc.pulse_ms = cfg->door.pulse_ms;
-    dc.travel_ms = cfg->door.travel_s * 1000;
+    dc.open_travel_ms = cfg->door.open_travel_s * 1000;
+    dc.close_travel_ms = cfg->door.close_travel_s * 1000;
     dc.stop_mode = cfg->door.stop_mode;
     dc.has_closed_sensor = cfg->door.closed_sensor_gpio != RC_NO_GPIO;
     dc.has_open_sensor = cfg->door.open_sensor_gpio != RC_NO_GPIO;
@@ -280,9 +282,10 @@ void control_apply(const rc_relays_t *cfg, door_state_t initial)
         esp_timer_start_periodic(s_tick_timer, TICK_PERIOD_US);
     }
     if (s_door_enabled) {
-        ESP_LOGI(TAG, "door OPEN=CH%d CLOSE=CH%d pulse %lu ms, travel %lu s, sensors %s/%s, starts %s",
+        ESP_LOGI(TAG, "door OPEN=CH%d CLOSE=CH%d pulse %lu ms, opens in %lu s, closes in %lu s, sensors %s/%s, starts %s",
                  s_open_ch + 1, s_close_ch + 1, (unsigned long)dc.pulse_ms,
-                 (unsigned long)cfg->door.travel_s, dc.has_closed_sensor ? "closed" : "-",
+                 (unsigned long)cfg->door.open_travel_s, (unsigned long)cfg->door.close_travel_s,
+                 dc.has_closed_sensor ? "closed" : "-",
                  dc.has_open_sensor ? "open" : "-", door_state_str(s_door.state));
     } else {
         ESP_LOGI(TAG, "no garage door configured");

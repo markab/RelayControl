@@ -53,7 +53,8 @@ typedef bool (*door_pulse_fn)(void *ctx, door_input_t input, uint32_t ms);
 
 typedef struct {
     uint32_t pulse_ms;         /* relay pulse length, e.g. 500 */
-    uint32_t travel_ms;        /* full open/close travel time */
+    uint32_t open_travel_ms;   /* full travel time, closed to open */
+    uint32_t close_travel_ms;  /* full travel time, open to closed */
     uint32_t reverse_delay_ms; /* pause after a stop pulse before reversing */
     uint32_t sensor_margin_ms; /* extra time before declaring an obstruction */
     door_stop_mode_t stop_mode;

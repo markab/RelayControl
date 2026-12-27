@@ -119,7 +119,7 @@ Still nothing wired. Listen for the relay clicks and watch each channel's LED.
    - [ ] full open: ___ s;
    - [ ] full close: ___ s.
 
-   Set the longer of the two as the travel time on the Relays tab, rounded up.
+   Set them as **Time to open** and **Time to close** on the Relays tab, each rounded up.
 
 5. Try the pulse length. 500 ms is the default.
    - [ ] Each press is seen once. If a press is sometimes missed, try 700 ms; if one press counts as two, try 300 ms.

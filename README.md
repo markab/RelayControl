@@ -107,7 +107,7 @@ Minimal and quick, served by the controller itself with nothing loaded from the 
 | Tab | What it does |
 |---|---|
 | **Control** | Open, Stop and Close, with the door's position. A test button for every relay, and the controller's details |
-| **Relays** | Each relay's role (door open, door close, momentary button, switch, light or unused), pulse length, door travel time, how a moving door is stopped, and door sensors |
+| **Relays** | Each relay's role (door open, door close, momentary button, switch, light or unused), pulse length, the door's opening and closing times, how a moving door is stopped, and door sensors |
 | **Wi‑Fi** | Change network, device name and hostname |
 | **Apple Home** | HomeKit QR code and setup code, pairing status, reset pairing |
 | **Alexa / Matter** | Matter QR code and code, paired apps, allow-open switch, device type |
@@ -146,7 +146,7 @@ The web page is plain HTTP on your home network. Keep the controller on a networ
 
 ## Door position without sensors
 
-The controller has no sensor on the door by default, so it works out the position from what it was told: after **open**, it says Opening for the travel time, then Open. Measure your door's travel and set it on the Relays tab.
+The controller has no sensor on the door by default, so it works out the position from what it was told: after **open**, it says Opening for the time the door takes to open, then Open. Time a full open and a full close, and set both on the Relays tab.
 
 It can't know about the door being moved some other way: the wall button, a remote, the opener reversing on an obstacle, or a press the opener missed. After a power cut it assumes the door is where it last came to rest (open or closed).
 

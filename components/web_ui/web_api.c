@@ -72,7 +72,7 @@ cJSON *api_status(web_req_t *r)
     cJSON_AddNumberToObject(door, "position", c.door_position);
     cJSON_AddBoolToObject(door, "obstruction", c.door_obstruction);
     cJSON_AddBoolToObject(door, "sensors", c.door_sensors);
-    cJSON_AddNumberToObject(door, "travel_s", s->relays.door.travel_s);
+    settings_door_travel_to_json(door, &s->relays.door);
 
     cJSON *rl = cJSON_AddArrayToObject(o, "relays");
     for (int i = 0; i < RC_CHANNELS && i < c.relay_count; i++) {
@@ -110,7 +110,7 @@ cJSON *api_remote_status(web_req_t *r)
     cJSON_AddNumberToObject(door, "position", c.door_position);
     cJSON_AddBoolToObject(door, "obstruction", c.door_obstruction);
     cJSON_AddBoolToObject(door, "sensors", c.door_sensors);
-    cJSON_AddNumberToObject(door, "travel_s", s->relays.door.travel_s);
+    settings_door_travel_to_json(door, &s->relays.door);
     free(s);
     return o;
 }

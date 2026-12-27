@@ -11,7 +11,8 @@ void door_cfg_defaults(door_cfg_t *cfg)
 {
     memset(cfg, 0, sizeof(*cfg));
     cfg->pulse_ms = 500;
-    cfg->travel_ms = 20000;
+    cfg->open_travel_ms = 20000;
+    cfg->close_travel_ms = 20000;
     cfg->reverse_delay_ms = 1000;
     cfg->sensor_margin_ms = 5000;
     cfg->stop_mode = DOOR_STOP_SAME_INPUT;
@@ -210,7 +211,8 @@ void door_logic_tick(door_logic_t *d, uint32_t now_ms)
     }
     bool opening = (d->state == DOOR_OPENING);
     bool has_sensor = opening ? d->cfg.has_open_sensor : d->cfg.has_closed_sensor;
-    uint32_t elapsed_limit = d->cfg.travel_ms + (has_sensor ? d->cfg.sensor_margin_ms : 0);
+    uint32_t travel_ms = opening ? d->cfg.open_travel_ms : d->cfg.close_travel_ms;
+    uint32_t elapsed_limit = travel_ms + (has_sensor ? d->cfg.sensor_margin_ms : 0);
 
     if (!time_reached(now_ms, d->move_start_ms + elapsed_limit)) {
         return;

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { Sessions, checkPassword, csrfOk, hashPassword, validPassword } from "./auth.js";
-import { SENSOR_GPIO_OPTIONS, ValidationError, exposedSignature, validHostname, validateRelays } from "./config.js";
+import { SENSOR_GPIO_OPTIONS, ValidationError, exposedSignature, travelTimes, validHostname, validateRelays } from "./config.js";
 import { RelayError } from "./relays.js";
 import { REMOTE_MAX, REMOTE_NAME_MAX, Remotes } from "./remotes.js";
 import { qrMatrix } from "./qr.js";
@@ -143,7 +143,7 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         door: {
             enabled: doorEnabled(), ...door.snapshot(),
             sensors: settings.data.relays.door.closed_sensor_gpio !== null || settings.data.relays.door.open_sensor_gpio !== null,
-            travel_s: settings.data.relays.door.travel_s,
+            ...travelTimes(settings.data.relays.door.open_travel_s, settings.data.relays.door.close_travel_s),
         },
         relays: relays.snapshot(),
         homekit: { paired: homekit?.info().paired ?? false },
@@ -163,7 +163,8 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         const r = settings.data.relays;
         relays.setConfig(r);
         door.pulseMs = r.door.pulse_ms;
-        door.travelMs = r.door.travel_s * 1000;
+        door.openTravelMs = r.door.open_travel_s * 1000;
+        door.closeTravelMs = r.door.close_travel_s * 1000;
         door.stopMode = r.door.stop_mode;
     };
 

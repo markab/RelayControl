@@ -146,7 +146,8 @@ static void door_setup(door_logic_t *d, pulse_log_t *p, door_state_t initial, bo
 {
     door_cfg_t c;
     door_cfg_defaults(&c);
-    c.travel_ms = 10000;
+    c.open_travel_ms = 10000;
+    c.close_travel_ms = 10000;
     c.reverse_delay_ms = 1000;
     c.sensor_margin_ms = 3000;
     c.has_closed_sensor = closed_s;
@@ -262,6 +263,36 @@ static void door_boot_never_moving(void)
     CHECK_EQ(d.state, DOOR_CLOSED);
     door_setup(&d, &p, DOOR_OPENING, false, false);
     CHECK_EQ(d.state, DOOR_OPEN);
+}
+
+static void door_travel_time_each_way(void)
+{
+    door_logic_t d;
+    pulse_log_t p;
+    door_setup(&d, &p, DOOR_CLOSED, false, false);
+    d.cfg.open_travel_ms = 15000;
+    d.cfg.close_travel_ms = 9000;
+    door_logic_command(&d, DOOR_CMD_OPEN, 0);
+    door_logic_tick(&d, 14999);
+    CHECK_EQ(d.state, DOOR_OPENING);
+    door_logic_tick(&d, 15000);
+    CHECK_EQ(d.state, DOOR_OPEN);
+    door_logic_command(&d, DOOR_CMD_CLOSE, 20000);
+    door_logic_tick(&d, 28999);
+    CHECK_EQ(d.state, DOOR_CLOSING);
+    door_logic_tick(&d, 29000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+
+    /* With a switch, the obstruction limit follows the direction too (margin 3 s). */
+    door_setup(&d, &p, DOOR_OPEN, true, false);
+    d.cfg.open_travel_ms = 15000;
+    d.cfg.close_travel_ms = 9000;
+    door_logic_command(&d, DOOR_CMD_CLOSE, 0);
+    door_logic_tick(&d, 11999);
+    CHECK_EQ(d.state, DOOR_CLOSING);
+    door_logic_tick(&d, 12000);
+    CHECK_EQ(d.state, DOOR_STOPPED);
+    CHECK(d.obstruction);
 }
 
 static void door_closed_sensor_flow(void)
@@ -536,6 +567,7 @@ int main(void)
     RUN(relay_time_wraparound);
     RUN(relay_all_off);
     RUN(door_open_then_timed_complete);
+    RUN(door_travel_time_each_way);
     RUN(door_repeat_command_while_moving_is_noop);
     RUN(door_reverse_stops_then_reverses);
     RUN(door_stop_cancels_pending_reverse);

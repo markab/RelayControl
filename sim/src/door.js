@@ -13,9 +13,10 @@ export const DoorState = Object.freeze({
 export class SimDoor extends EventEmitter {
     // onPulse(input, ms, why) drives the relay; stopMode: "same" (press the moving direction again to stop)
     // or "opposite" (press the other direction), as door_logic's DOOR_STOP_SAME_INPUT / OPPOSITE_INPUT.
-    constructor({ travelMs = 12000, pulseMs = 500, reverseDelayMs = 1000, stopMode = "same", onPulse, log = console.log } = {}) {
+    constructor({ openTravelMs = 12000, closeTravelMs = 12000, pulseMs = 500, reverseDelayMs = 1000, stopMode = "same", onPulse, log = console.log } = {}) {
         super();
-        this.travelMs = travelMs;
+        this.openTravelMs = openTravelMs;
+        this.closeTravelMs = closeTravelMs;
         this.pulseMs = pulseMs;
         this.reverseDelayMs = reverseDelayMs;
         this.stopMode = stopMode;
@@ -29,6 +30,11 @@ export class SimDoor extends EventEmitter {
         this._timer.unref?.();
         this._pending = null;
         this._lastTick = Date.now();
+    }
+
+    // Full travel time in the direction the door is moving.
+    get travelMs() {
+        return this.state === DoorState.OPENING ? this.openTravelMs : this.closeTravelMs;
     }
 
     close() {

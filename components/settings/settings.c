@@ -55,7 +55,8 @@ static void defaults(rc_settings_t *c)
     c->relays.ch[CONFIG_RC_DOOR_OPEN_CHANNEL - 1].role = RC_ROLE_DOOR_OPEN;
     c->relays.ch[CONFIG_RC_DOOR_CLOSE_CHANNEL - 1].role = RC_ROLE_DOOR_CLOSE;
     c->relays.door.pulse_ms = CONFIG_RC_DOOR_PULSE_MS;
-    c->relays.door.travel_s = CONFIG_RC_DOOR_TRAVEL_MS / 1000;
+    c->relays.door.open_travel_s = CONFIG_RC_DOOR_TRAVEL_MS / 1000;
+    c->relays.door.close_travel_s = CONFIG_RC_DOOR_TRAVEL_MS / 1000;
     c->relays.door.stop_mode = DOOR_STOP_SAME_INPUT;
     c->relays.door.closed_sensor_gpio = RC_NO_GPIO;
     c->relays.door.open_sensor_gpio = RC_NO_GPIO;
@@ -157,6 +158,14 @@ static bool hex_decode(const char *s, uint8_t *out, size_t n)
 
 /* ---------- relays JSON (docs/API.md) ---------- */
 
+void settings_door_travel_to_json(cJSON *door, const rc_door_cfg_t *cfg)
+{
+    uint32_t longer = cfg->open_travel_s > cfg->close_travel_s ? cfg->open_travel_s : cfg->close_travel_s;
+    cJSON_AddNumberToObject(door, "travel_s", longer);
+    cJSON_AddNumberToObject(door, "open_travel_s", cfg->open_travel_s);
+    cJSON_AddNumberToObject(door, "close_travel_s", cfg->close_travel_s);
+}
+
 cJSON *settings_relays_to_json(const rc_relays_t *r)
 {
     cJSON *j = cJSON_CreateObject();
@@ -171,7 +180,7 @@ cJSON *settings_relays_to_json(const rc_relays_t *r)
     }
     cJSON *d = cJSON_AddObjectToObject(j, "door");
     cJSON_AddNumberToObject(d, "pulse_ms", r->door.pulse_ms);
-    cJSON_AddNumberToObject(d, "travel_s", r->door.travel_s);
+    settings_door_travel_to_json(d, &r->door);
     cJSON_AddStringToObject(d, "stop_mode", r->door.stop_mode == DOOR_STOP_OPPOSITE_INPUT ? "opposite" : "same");
     if (r->door.closed_sensor_gpio == RC_NO_GPIO) {
         cJSON_AddNullToObject(d, "closed_sensor_gpio");
@@ -208,6 +217,17 @@ static bool get_int(const cJSON *o, const char *key, long lo, long hi, long *out
         return false;
     }
     *out = (long)d;
+    return true;
+}
+
+/* One direction's travel time. Missing (settings saved before 0.1.7): the single travel_s. */
+static bool get_travel(const cJSON *door, const char *key, uint32_t *out)
+{
+    long v;
+    if (!get_int(door, cJSON_GetObjectItemCaseSensitive(door, key) ? key : "travel_s", 3, 120, &v)) {
+        return false;
+    }
+    *out = (uint32_t)v;
     return true;
 }
 
@@ -319,10 +339,12 @@ bool settings_relays_from_json(const cJSON *j, rc_relays_t *out, char *err, size
         FAIL("Door pulse length must be a whole number from 100 to 2000");
     }
     r.door.pulse_ms = (uint32_t)v;
-    if (!get_int(door, "travel_s", 3, 120, &v)) {
-        FAIL("Travel time must be a whole number from 3 to 120");
+    if (!get_travel(door, "open_travel_s", &r.door.open_travel_s)) {
+        FAIL("Time to open must be a whole number from 3 to 120");
     }
-    r.door.travel_s = (uint32_t)v;
+    if (!get_travel(door, "close_travel_s", &r.door.close_travel_s)) {
+        FAIL("Time to close must be a whole number from 3 to 120");
+    }
     const cJSON *sm = cJSON_GetObjectItemCaseSensitive(door, "stop_mode");
     if (cJSON_IsString(sm) && strcmp(sm->valuestring, "same") == 0) {
         r.door.stop_mode = DOOR_STOP_SAME_INPUT;

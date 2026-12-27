@@ -335,7 +335,7 @@ function renderStatus() {
         $("#door-bar").style.width = `${door.position}%`;
         const moving = door.state === "opening" || door.state === "closing";
         $("#door-detail").textContent = `${door.position}% open` +
-            (moving ? ` · heading ${door.target}` : "") + ` · travel time ${door.travel_s} s`;
+            (moving ? ` · heading ${door.target}` : "") + ` · opens in ${door.open_travel_s} s, closes in ${door.close_travel_s} s`;
         $("#door-nosensor").hidden = door.sensors;
     }
 
@@ -440,7 +440,8 @@ function renderRelays(cfg) {
     }));
     const d = cfg.door;
     f.door_pulse_ms.value = d.pulse_ms;
-    f.door_travel_s.value = d.travel_s;
+    f.door_open_travel_s.value = d.open_travel_s;
+    f.door_close_travel_s.value = d.close_travel_s;
     f.door_stop_mode.value = d.stop_mode;
     for (const [field, key] of [["door_closed_sensor", "closed_sensor_gpio"], ["door_open_sensor", "open_sensor_gpio"]]) {
         f[field].replaceChildren(
@@ -487,7 +488,8 @@ $("#relays-form").addEventListener("submit", e => {
         })),
         door: {
             pulse_ms: Number(f.door_pulse_ms.value),
-            travel_s: Number(f.door_travel_s.value),
+            open_travel_s: Number(f.door_open_travel_s.value),
+            close_travel_s: Number(f.door_close_travel_s.value),
             stop_mode: f.door_stop_mode.value,
             closed_sensor_gpio: gpio(f.door_closed_sensor.value),
             open_sensor_gpio: gpio(f.door_open_sensor.value),

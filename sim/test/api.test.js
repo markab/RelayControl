@@ -237,13 +237,27 @@ test("relay roles are validated and saved", async () => {
     const good = structuredClone(cfg);
     delete good.sensor_gpio_options;
     good.channels[2] = { ch: 3, role: "momentary", name: "Gate", pulse_ms: 1000 };
-    good.door.travel_s = 15;
+    good.door.open_travel_s = 15;
+    good.door.close_travel_s = 12;
     const r = await call("/api/relays/config", { body: good });
     assert.equal(r.status, 200);
     assert.equal(r.json.repair_hint, true);
     const back = (await call("/api/relays/config")).json;
     assert.equal(back.channels[2].name, "Gate");
-    assert.equal(back.door.travel_s, 15);
+    assert.equal(back.door.open_travel_s, 15);
+    assert.equal(back.door.close_travel_s, 12);
+    assert.equal(back.door.travel_s, 15); // the longer
+    const st = (await call("/api/status")).json.door;
+    assert.deepEqual([st.travel_s, st.open_travel_s, st.close_travel_s], [15, 15, 12]);
+    const saveDoor = door => call("/api/relays/config", { body: { ...good, door } });
+    assert.match((await saveDoor({ ...good.door, open_travel_s: 2 })).json.error, /open/);
+    assert.match((await saveDoor({ ...good.door, close_travel_s: 121 })).json.error, /close/);
+    // Settings or a page from before 0.1.7 have the one time, used both ways.
+    const { open_travel_s, close_travel_s, ...one } = good.door;
+    assert.equal((await saveDoor({ ...one, travel_s: 25 })).status, 200);
+    const both = (await call("/api/relays/config")).json.door;
+    assert.deepEqual([both.travel_s, both.open_travel_s, both.close_travel_s], [25, 25, 25]);
+    assert.equal((await saveDoor(good.door)).status, 200);
     // Momentary relays only pulse.
     assert.equal((await call("/api/relay", { body: { ch: 3, action: "on" } })).status, 409);
     assert.equal((await call("/api/relay", { body: { ch: 3, action: "pulse" } })).status, 200);

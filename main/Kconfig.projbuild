@@ -23,7 +23,7 @@ menu "RelayControl"
         default 500
 
     config RC_DOOR_TRAVEL_MS
-        int "Default door travel time (ms)"
+        int "Default door travel time, each way (ms)"
         range 1000 120000
         default 20000
 

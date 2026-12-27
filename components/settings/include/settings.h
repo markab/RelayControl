@@ -47,7 +47,8 @@ typedef struct {
 
 typedef struct {
     uint32_t pulse_ms;
-    uint32_t travel_s;
+    uint32_t open_travel_s; /* closed to open */
+    uint32_t close_travel_s;
     door_stop_mode_t stop_mode;
     int closed_sensor_gpio; /* RC_NO_GPIO if not fitted */
     int open_sensor_gpio;
@@ -69,6 +70,10 @@ typedef struct {
     rc_channel_t ch[RC_CHANNELS];
     rc_door_cfg_t door;
 } rc_relays_t;
+
+/* Adds open_travel_s, close_travel_s and travel_s (the longer, for firmware and clients from
+ * before 0.1.7, which know only that) to a door object. */
+void settings_door_travel_to_json(cJSON *door, const rc_door_cfg_t *cfg);
 
 typedef struct {
     bool set;

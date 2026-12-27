@@ -14,6 +14,9 @@ const SENSOR_DOOR_DEFAULTS = { closed_sensor_active: "present", open_sensor_acti
 
 export class ValidationError extends Error {}
 
+// travel_s is the longer, for firmware and clients from before 0.1.7, which know only that.
+export const travelTimes = (open, close) => ({ travel_s: Math.max(open, close), open_travel_s: open, close_travel_s: close });
+
 export function defaultRelays(travelS = 20) {
     return {
         channels: Array.from({ length: CHANNELS }, (_, i) => ({
@@ -22,7 +25,7 @@ export function defaultRelays(travelS = 20) {
             name: "",
             pulse_ms: 500,
         })),
-        door: { pulse_ms: 500, travel_s: travelS, stop_mode: "same", closed_sensor_gpio: null, open_sensor_gpio: null, ...SENSOR_DOOR_DEFAULTS },
+        door: { pulse_ms: 500, ...travelTimes(travelS, travelS), stop_mode: "same", closed_sensor_gpio: null, open_sensor_gpio: null, ...SENSOR_DOOR_DEFAULTS },
     };
 }
 
@@ -72,7 +75,9 @@ export function validateRelays(body) {
     };
     const door = {
         pulse_ms: int(d.pulse_ms, 100, 2000, "Door pulse length"),
-        travel_s: int(d.travel_s, 3, 120, "Travel time"),
+        // Missing (from before 0.1.7): the single travel_s, as the firmware.
+        ...travelTimes(int(d.open_travel_s === undefined ? d.travel_s : d.open_travel_s, 3, 120, "Time to open"),
+            int(d.close_travel_s === undefined ? d.travel_s : d.close_travel_s, 3, 120, "Time to close")),
         stop_mode: ["same", "opposite"].includes(d.stop_mode) ? d.stop_mode : (() => { throw new ValidationError("Unknown stop mode"); })(),
         closed_sensor_gpio: gpio(d.closed_sensor_gpio, "Closed sensor"),
         open_sensor_gpio: gpio(d.open_sensor_gpio, "Open sensor"),
@@ -113,6 +118,8 @@ export class Settings {
         d.admin ??= null;
         d.relays ??= defaultRelays(this.travelS);
         d.relays.door = { ...SENSOR_DOOR_DEFAULTS, ...d.relays.door }; // settings saved before 0.1.4
+        const door = d.relays.door; // and before 0.1.7
+        Object.assign(door, travelTimes(door.open_travel_s ?? door.travel_s, door.close_travel_s ?? door.travel_s));
         d.hostname ??= `relaycontrol-${this.identity.suffix.toLowerCase()}`;
         d.wifi ??= { ssid: "HomeNetwork", hasPassword: true };
         d.matter ??= { allow_open: true, type: "window" };

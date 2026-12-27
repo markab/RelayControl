@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import readline from "node:readline";
 import qrcode from "qrcode-terminal";
 
-import { Settings } from "./config.js";
+import { Settings, travelTimes } from "./config.js";
 import { SimDoor } from "./door.js";
 import { loadIdentity } from "./identity.js";
 import { SimRelays } from "./relays.js";
@@ -42,7 +42,7 @@ if (args.help) {
   --close-only         refuse OPEN from Matter/Alexa (firmware's "allow open" option off); saved
   --no-homekit         Matter only
   --no-matter          HomeKit only
-  --travel SECONDS     door travel time (default 12 on first run); saved
+  --travel SECONDS     door travel time, each way (default 12 on first run); saved
   --interface IF       network interface to advertise on (default: the one with the default route; "all" for every one)
   --update-manifest M  release manifest for "Check for update": a URL, or a file such as
                        ../dist/esp32s3-relay-6ch/manifest.json from tools/package_release.sh
@@ -75,7 +75,7 @@ if (args.travel !== undefined) {
         console.error("--travel must be 3-120 seconds");
         process.exit(1);
     }
-    settings.data.relays.door.travel_s = t;
+    Object.assign(settings.data.relays.door, travelTimes(t, t));
 }
 if (args["matter-type"] !== undefined) settings.data.matter.type = args["matter-type"];
 if (args["close-only"] !== undefined) settings.data.matter.allow_open = !args["close-only"];
@@ -85,7 +85,8 @@ const relays = new SimRelays({ log });
 relays.setConfig(settings.data.relays);
 const doorCfg = settings.data.relays.door;
 const door = new SimDoor({
-    travelMs: doorCfg.travel_s * 1000,
+    openTravelMs: doorCfg.open_travel_s * 1000,
+    closeTravelMs: doorCfg.close_travel_s * 1000,
     pulseMs: doorCfg.pulse_ms,
     stopMode: doorCfg.stop_mode,
     log,
