@@ -21,8 +21,9 @@ try {
     await page.route("**/api/status", async route => {
         const r = await route.fetch(); if (!r.ok()) return route.fulfill({ response: r });
         const s = await r.json();
-        Object.assign(s.device, { name: "Garage Door", hostname: "relaycontrol-a1b2", ip: "192.168.1.50", mac: "AA:BB:CC:DD:A1:B2", version: "0.1.6", uptime_s: 93784, rssi: -58, free_heap: 156000, simulated: false });
+        Object.assign(s.device, { name: "Garage Door", hostname: "relaycontrol-a1b2", ip: "192.168.1.50", mac: "AA:BB:CC:DD:A1:B2", version: "0.1.7", uptime_s: 93784, rssi: -58, free_heap: 156000, simulated: false });
         s.homekit.paired = true; s.matter.commissioned = true;
+        Object.assign(s.door, { travel_s: 20, open_travel_s: 20, close_travel_s: 18 });
         if (door) Object.assign(s.door, door);
         json(route, s);
     });
@@ -35,7 +36,7 @@ try {
         ? json(r, { ssid: "HomeNetwork", connected: true, ip: "192.168.1.50", rssi: -58, error: null, hostname: "relaycontrol-a1b2", name: "Garage Door" }) : r.continue());
     await page.route("**/api/remotes/add", r => json(r, { id: "0a1b2c3d", name: "Hall remote", code: "rc1-0a1b2c3d-" + "0123456789abcdef".repeat(4) }));
     await page.route("**/api/remotes", r => json(r, { remotes: [{ id: "0a1b2c3d", name: "Hall remote" }], max: 4 }));
-    await page.route("**/api/firmware", async r => r.request().method() === "GET" ? r.fetch().then(async x => json(r, { ...(await x.json()), version: "0.1.6" })) : r.continue());
+    await page.route("**/api/firmware", async r => r.request().method() === "GET" ? r.fetch().then(async x => json(r, { ...(await x.json()), version: "0.1.7" })) : r.continue());
     await page.goto(B); await page.waitForSelector("#view-setup:not([hidden])");
     await page.locator("#setup-form").screenshot({ path: OUT + "web-first-password.png" });
     await page.fill("#setup-form [name=password]", "sim-test-pass"); await page.fill("#setup-form [name=confirm]", "sim-test-pass");
@@ -49,6 +50,7 @@ try {
     door = null;
     await tab("relays");
     await page.selectOption("[name=door_closed_sensor]", "4"); await page.selectOption("[name=door_open_sensor]", "5");
+    await page.fill("[name=door_open_travel_s]", "20"); await page.fill("[name=door_close_travel_s]", "18");
     const box = await page.locator("#relays-form h3").boundingBox(), form = await page.locator("#relays-form").boundingBox();
     await page.screenshot({ path: OUT + "web-door-settings.png", fullPage: true, clip: { x: form.x, y: box.y - 14, width: form.width, height: form.y + form.height - box.y + 14 } });
     await page.selectOption("[name=role_3]", "light"); await page.fill("[name=name_3]", "Garage light");

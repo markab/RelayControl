@@ -8,11 +8,11 @@
   {{fig:cover}}
   <p class="kind">Installation and user manual</p>
   <table>
-    <tr><td>Controller model</td><td>ESP32-S3-Relay-6CH with RelayControl firmware 0.1.6</td></tr>
+    <tr><td>Controller model</td><td>ESP32-S3-Relay-6CH with RelayControl firmware 0.1.7</td></tr>
     <tr><td>Remote model</td><td>ESP32-S3-Touch-AMOLED-1.75C with RelayControl-Remote firmware 0.3.2</td></tr>
-    <tr><td>Works with</td><td>Garage Door Guru GD-RFO12 receiver, Apple Home, Alexa</td></tr>
+    <tr><td>Works with</td><td>Door operators with separate low-voltage up and down button inputs, Apple Home, Alexa</td></tr>
     <tr><td>Document number</td><td>RC-UM-001</td></tr>
-    <tr><td>Issue</td><td>Issue 5, December 2026</td></tr>
+    <tr><td>Issue</td><td>Issue 6, December 2026</td></tr>
   </table>
 </div>
 
@@ -54,12 +54,12 @@
 <tr><td>Alexa</td><td>Matter, as an open/close cover</td><td>Yes, can be turned off</td><td>Yes</td><td>Use another method</td></tr>
 <tr><td>Web page</td><td>Browser on your home network</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
 <tr><td>Touchscreen remote</td><td>Your home Wi-Fi</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-<tr><td>Guru handsets</td><td>Radio to the Guru receiver</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+<tr><td>Wall button, if fitted</td><td>Wired to the operator</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
 </tbody></table>
 <h2 id='s-position'>How the controller knows the door's position</h2>
-<p><b>Without reed switches</b> the position is assumed. After an open command the controller shows Opening for the travel time, then Open. It cannot see a Guru handset or a wall button move the door, or the door stop on an obstacle, so it can show the wrong position. After a power cut it assumes the last resting position it recorded.</p>
+<p><b>Without reed switches</b> the position is assumed. After an open command the controller shows Opening for the time set for opening, then Open. Closing has its own time. It cannot see a wall button or another remote move the door, or the door stop on an obstacle, so it can show the wrong position. After a power cut it assumes the last resting position it recorded.</p>
 <p><b>With reed switches</b> the position at each fitted end is real, whatever moved the door. Fit both for the best result.</p>
-<div class="box warning"><b>WARNING: POSITION CAN BE WRONG</b><p>Without reed switches, never rely on the displayed position to decide that the door is closed, secure or clear. If you use Guru handsets, fit reed switches.</p></div>
+<div class="box warning"><b>WARNING: POSITION CAN BE WRONG</b><p>Without reed switches, never rely on the displayed position to decide that the door is closed, secure or clear. If the door can also be moved by a wall button or another remote, fit reed switches.</p></div>
 
 <h1>Product description</h1>
 <h2>Controller</h2>
@@ -110,8 +110,8 @@
 <tr><td>Hold for 3 seconds</td><td>Opens the setup network ({{ref:s-rwifi}}).</td></tr></tbody></table>
 <p>If the screen is dimmed or off, the first touch or press of BOOT only wakes it. For the on-screen buttons, see {{ref:s-ruse}}.</p>
 <p>The remote runs on its battery or USB-C power. It works one or two doors, each with its own controller. It uses your home Wi-Fi and does not need Apple Home or Alexa. An optional case is described in {{ref:s-case}}.</p>
-<h2>Guru receiver and handsets</h2>
-<p>The Garage Door Guru GD-RFO12 receiver has three wires: COM, CH1 and CH2. It stays connected to the operator, side by side with the controller, so its radio handsets keep working. The two do not communicate. The controller learns that a handset has moved the door only if reed switches are fitted.</p>
+<h2>Wall button</h2>
+<p>A wall button already wired to the operator can stay connected, side by side with the controller. The controller learns that it has moved the door only if reed switches are fitted.</p>
 
 <h1 id='s-spec'>Specifications</h1>
 <table><caption id='t-spec'>Controller</caption><thead><tr><th style="width:58mm">Item</th><th>Value</th></tr></thead><tbody>
@@ -197,14 +197,14 @@
 <figure>{{fig:contacts}}<figcaption id='f-contacts'>Relay contacts, cover lettering upright</figcaption></figure>
 <p>Before wiring, check with a multimeter on its continuity range, with the relay at rest: COM to NC is connected, and COM to NO is not.</p>
 <h2>Connect the door operator</h2>
-<p>The controller connects to the same three operator terminals as the Guru receiver. Leave the receiver's wires in place.</p>
-<figure>{{fig:wiring}}<figcaption id='f-wiring'>Controller, Guru receiver and door operator</figcaption></figure>
-<table><caption id='t-wiring'>Operator connections</caption><thead><tr><th>Operator terminal</th><th>Controller terminals</th><th>Guru receiver wire</th><th>Function</th></tr></thead><tbody>
-<tr><td><b>COM</b></td><td>COM of CH1 <b>and</b> COM of CH2</td><td>COM</td><td>Common</td></tr>
-<tr><td><b>CH1</b></td><td>NO of CH1</td><td>CH1</td><td>Up, or stop while moving</td></tr>
-<tr><td><b>CH2</b></td><td>NO of CH2</td><td>CH2</td><td>Down, or stop while moving</td></tr></tbody></table>
+<p>The controller connects to the operator's three wall-button terminals. If a wall button is fitted, leave its wires in place. If the controller replaces a radio receiver, disconnect the receiver and insulate or remove its wires. Its handsets then no longer work the door.</p>
+<figure>{{fig:wiring}}<figcaption id='f-wiring'>Controller, optional wall button and door operator</figcaption></figure>
+<table><caption id='t-wiring'>Operator connections</caption><thead><tr><th>Operator terminal</th><th>Controller terminals</th><th>Function</th></tr></thead><tbody>
+<tr><td><b>COM</b></td><td>COM of CH1 <b>and</b> COM of CH2</td><td>Common</td></tr>
+<tr><td><b>CH1</b></td><td>NO of CH1</td><td>Up, or stop while moving</td></tr>
+<tr><td><b>CH2</b></td><td>NO of CH2</td><td>Down, or stop while moving</td></tr></tbody></table>
 <ol class="steps">
-<li>With the operator isolated, find its COM, CH1 and CH2 wall-button terminals. The Guru receiver's three wires go to them.</li>
+<li>With the operator isolated, find its common, up and down wall-button terminals, called COM, CH1 and CH2 here. The operator's own names may differ: see its manual.</li>
 <li>Run a wire from the operator's COM to the controller's CH1 COM. Add a short link from CH1 COM to CH2 COM.</li>
 <li>Run a wire from the operator's CH1 to the controller's CH1 <b>NO</b>.</li>
 <li>Run a wire from the operator's CH2 to the controller's CH2 <b>NO</b>.</li>
@@ -269,14 +269,15 @@
 <p>Open the <b>Relays</b> tab. Relay 1 opens the door and relay 2 closes it, as supplied. Set the values under <b>Garage door</b>, then press <b>Save</b>.</p>
 <figure><img class="shot" src="img/web-door-settings.png" style="width:150mm"><figcaption id='f-doorset'>Relays tab, Garage door settings, with both reed switches set</figcaption></figure>
 <table><caption id='t-doorset'>Garage door settings</caption><thead><tr><th style="width:44mm">Setting</th><th style="width:26mm">Range</th><th style="width:24mm">Supplied</th><th>What to do</th></tr></thead><tbody>
-<tr><td>Pulse length</td><td>100–2000 ms</td><td>500 ms</td><td>Start at 500. Match the Guru receiver's pulse if the operator misses presses ({{ref:a-pulse}}).</td></tr>
-<tr><td>Travel time</td><td>3–120 s</td><td>20 s</td><td>Time a full open and a full close. Enter the longer, rounded up.</td></tr>
+<tr><td>Pulse length</td><td>100–2000 ms</td><td>500 ms</td><td>Start at 500. Raise it if the operator misses presses ({{ref:a-pulse}}).</td></tr>
+<tr><td>Time to open ‡</td><td>3–120 s</td><td>20 s</td><td>Time the door from fully closed to fully open. Round up.</td></tr>
+<tr><td>Time to close ‡</td><td>3–120 s</td><td>20 s</td><td>Time the door from fully open to fully closed. Round up.</td></tr>
 <tr><td>To stop a moving door</td><td>Same or opposite button</td><td>Same</td><td>Change only if the test in {{ref:s-testing}} shows the operator needs it.</td></tr>
 <tr><td>Closed sensor and Open sensor, connected to</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td><td>GPIO 4 for closed, GPIO 5 for open.</td></tr>
 <tr><td>Active when the magnet is *</td><td>Present, absent</td><td>Present</td><td>Leave on present for COM and NO wiring.</td></tr>
 <tr><td>At full travel, the door †</td><td>Stops at the switch, goes past the switch</td><td>Stops at the switch</td><td>Set for each switch. See {{ref:s-passes}}.</td></tr>
 <tr><td>Debounce time *</td><td>10–500 ms</td><td>50 ms</td><td>Raise it if the state flickers. Lower it if a switch that the door goes past is missed.</td></tr></tbody></table>
-<p>* Needs controller firmware 0.1.4 or later. Earlier versions behave as "present". Version 0.1.4 has the same settings, arranged differently on the page.<br>† Needs controller firmware 0.1.6 or later. Earlier versions behave as "stops at the switch".</p>
+<p>* Needs controller firmware 0.1.4 or later. Earlier versions behave as "present". Version 0.1.4 has the same settings, arranged differently on the page.<br>† Needs controller firmware 0.1.6 or later. Earlier versions behave as "stops at the switch".<br>‡ Needs controller firmware 0.1.7 or later. Earlier versions have one <b>Travel time</b> for both: enter the longer. After an update, that time is used both ways until you change it.</p>
 <div class="box warning"><b>WARNING</b><p>With a sensor set to <b>absent</b>, a broken or unplugged wire looks the same as the door being at that end. The door could show as closed when it is open.</p></div>
 <h2>Other relays</h2>
 <p>Relays 3 to 6 can work other low-voltage equipment. Each becomes its own device in the apps. Changing these roles may mean removing the controller from the apps and adding it again.</p>
@@ -375,9 +376,6 @@
 <div class="box note"><b>NOTE</b><p>This section describes case version 4.5. Its fit and lock were proved on a print of version 4.3. Version 4.5 moved the openings and re-spaced the lock, and had not been printed when this manual was issued. Print one and check it before making more.</p></div>
 <h2 id='s-lost'>If a remote is lost</h2>
 <div class="box warning"><b>WARNING</b><p>Whoever has the remote can open the door. At once, open the <b>Security</b> tab on each controller and press <b>Remove</b> beside the remote's name. Then change your Wi-Fi password, because the remote stores it unencrypted.</p></div>
-<h2 id='s-guru'>Pair a Guru handset</h2>
-<ol class="steps"><li>Press the receiver's <b>Data</b> button 3 times.</li><li>Hold a button on the handset for 10 seconds.</li><li>Press any button on the handset.</li><li>Test the handset's buttons with the door in sight.</li></ol>
-<p>To delete <b>all</b> paired handsets, hold the receiver's <b>Data</b> button for 10 seconds. The receiver's own manual takes priority if it differs.</p>
 
 <h1 id='s-use'>Using the door</h1>
 <div class="box warning"><b>WARNING: CRUSHING</b><p>Watch the door until it has stopped moving. Keep everyone clear.</p></div>
@@ -394,9 +392,9 @@
 <tr><td>Not moving</td><td>Stop</td><td>Nothing</td></tr></tbody></table>
 <table><caption id='t-states'>Door states</caption><thead><tr><th style="width:30mm">State</th><th>Meaning</th></tr></thead><tbody>
 <tr><td>Closed, Open</td><td>At that end: confirmed if that end has a reed switch, otherwise assumed.</td></tr>
-<tr><td>Opening, Closing</td><td>Moving, or assumed to be moving until the travel time ends.</td></tr>
+<tr><td>Opening, Closing</td><td>Moving, or assumed to be moving until the time set for that direction ends.</td></tr>
 <tr><td>Stopped</td><td>Stopped part-way.</td></tr>
-<tr><td>Obstructed</td><td>The door did not reach its reed switch within 5 seconds of the travel time. Check the door before trying again.</td></tr></tbody></table>
+<tr><td>Obstructed</td><td>The door did not reach its reed switch within 5 seconds of the time set for that direction. Check the door before trying again.</td></tr></tbody></table>
 <h2 id='s-use-apple'>Apple Home and Siri</h2>
 <ul><li>Press the garage door tile to open or close.</li><li>Say "Hey Siri, open the garage door". The iPhone must be unlocked first.</li><li>Apple Home has no Stop for garage doors. Pressing the tile while the door moves reverses it, after a 1-second stop. To stop it and leave it stopped, use the web page, a remote or the wall button.</li></ul>
 <h2>Alexa</h2>
@@ -404,15 +402,15 @@
 <h2 id='s-ruse'>Touchscreen remote</h2>
 <figure><div class="screens"><div><img src="img/remote-closed.png">Closed: hold to open</div><div><img src="img/remote-holding.png">Keep holding until the ring fills</div><div><img src="img/remote-opening.png">Opening: tap to stop</div><div><img src="img/remote-open.png">Open: hold to close</div><div><img src="img/remote-stopped.png">Stopped part-way: choose</div><div><img src="img/remote-both-closed.png">Both doors</div><div><img src="img/remote-unreachable.png">Controller not answering</div><div><img src="img/remote-obstruction.png">Did not reach the end in time</div></div><figcaption id='f-ruse'>Remote screens in use</figcaption></figure>
 <ul><li><b>Wake:</b> touch the screen or press a button. If it is off, press PWR. The first touch only wakes it.</li><li><b>Open or close:</b> hold the button for 1 second until the ring fills. Let go early to cancel.</li><li><b>Stop:</b> tap <b>STOP</b>.</li><li><b>Change door:</b> swipe sideways. The third page works both doors together, and needs both controllers answering.</li><li><b>"No reply: check the door":</b> the command was sent, but the door may or may not have moved. Look at the door before pressing again.</li></ul>
-<h2>Guru handsets</h2>
-<p>The handsets work as before, even when the Wi-Fi or the controller is off. Without reed switches the controller does not know that a handset has moved the door ({{ref:s-position}}).</p>
+<h2>Wall button</h2>
+<p>A wall button wired to the operator works as before, even when the Wi-Fi or the controller is off. Without reed switches the controller does not know that it has moved the door ({{ref:s-position}}).</p>
 <h2 id='s-resync'>Correct a wrong position</h2>
 <p>If there are no reed switches and the state shown is wrong, a command may do nothing, because the controller believes the door is already there. With the door in sight:</p>
-<ol class="steps"><li>Send the command for where the door <b>really</b> is. For example, if it is open but shows Closed, press <b>Open</b>. Most operators ignore a press towards the end they are already at.</li><li>Wait for the travel time to finish. The state is now correct.</li></ol>
+<ol class="steps"><li>Send the command for where the door <b>really</b> is. For example, if it is open but shows Closed, press <b>Open</b>. Most operators ignore a press towards the end they are already at.</li><li>Wait until Opening or Closing changes to Open or Closed. The state is now correct.</li></ol>
 
 <h1 id='s-testing'>Testing</h1>
 <p>Do tests 1 to 4 on the bench and the rest after installation, in order. Repeat them after any change to the wiring or the operator.</p>
-<div class="box warning"><b>WARNING: CRUSHING</b><p>Stand where you can see the whole door and reach its wall button or isolator. Keep everyone else away. Start with the door part-way open, so it can move safely either way.</p></div>
+<div class="box warning"><b>WARNING: CRUSHING</b><p>Stand where you can see the whole door and reach its isolator, and its wall button if fitted. Keep everyone else away. Start with the door part-way open, so it can move safely either way.</p></div>
 <h2>Before connecting the operator</h2>
 <table class="tick"><caption id='t-bench'>Bench tests</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
 <tr><td>1</td><td>Power up the controller</td><td>One short beep. CH1 and CH2 do not click.</td><td>☐</td></tr>
@@ -422,30 +420,30 @@
 <h2 id='s-direction'>Direction and stopping</h2>
 <table class="tick"><caption id='t-dir'>Direction and stopping</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
 <tr><td>5</td><td>Restore the operator's power</td><td>The door does not move.</td><td>☐</td></tr>
-<tr><td>6</td><td>Press the wall button and a Guru handset</td><td>Both still work.</td><td>☐</td></tr>
-<tr><td>7</td><td>Door stopped part-way. Press <b>Pulse</b> on relay 1</td><td>The door goes <b>up</b>. Stop it with the wall button.</td><td>☐</td></tr>
-<tr><td>8</td><td>Door stopped part-way. Press <b>Pulse</b> on relay 2</td><td>The door goes <b>down</b>. Stop it with the wall button.</td><td>☐</td></tr>
+<tr><td>6</td><td>If a wall button is fitted, press it</td><td>It still works.</td><td>☐</td></tr>
+<tr><td>7</td><td>Door stopped part-way. Press <b>Pulse</b> on relay 1</td><td>The door goes <b>up</b>. Stop it with the wall button, or press <b>Pulse</b> again. If it does not stop, isolate the operator.</td><td>☐</td></tr>
+<tr><td>8</td><td>Door stopped part-way. Press <b>Pulse</b> on relay 2</td><td>The door goes <b>down</b>. Stop it with the wall button, or press <b>Pulse</b> again. If it does not stop, isolate the operator.</td><td>☐</td></tr>
 <tr><td>9</td><td>Close the door fully and make the controller show Closed ({{ref:s-resync}}). Press <b>Open</b>, then <b>Stop</b> part-way</td><td>The door stops and stays stopped.</td><td>☐</td></tr>
 <tr><td>10</td><td>Press <b>Close</b>, then <b>Stop</b> part-way</td><td>The door stops and stays stopped.</td><td>☐</td></tr>
 <tr><td>11</td><td>Press <b>Open</b>, then <b>Close</b> while it is moving</td><td>The door stops, pauses, then closes.</td><td>☐</td></tr>
 <tr><td>12</td><td>Test the operator's own safety devices as its manual describes</td><td>The door stops or reverses.</td><td>☐</td></tr></tbody></table>
 <ul><li><b>If tests 7 and 8 go the wrong way:</b> isolate the operator and swap the wires in CH1 NO and CH2 NO. Or, on the <b>Relays</b> tab, swap the two door roles.</li><li><b>If the door does not stop in tests 9 or 10:</b> change <b>To stop a moving door</b> to the other choice, save and repeat.</li><li><b>If a press is sometimes missed:</b> see {{ref:a-pulse}}.</li></ul>
-<h2>Travel time and sensors</h2>
-<table class="tick"><caption id='t-travel'>Travel time and sensors</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
-<tr><td>13</td><td>Time a full open and a full close. Enter the longer time</td><td>The state changes to Open or Closed as the door arrives.</td><td>☐</td></tr>
+<h2>Travel times and sensors</h2>
+<table class="tick"><caption id='t-travel'>Travel times and sensors</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
+<tr><td>13</td><td>Time a full open and a full close. Enter each time on the <b>Relays</b> tab, then open and close again</td><td>The state changes to Open or Closed as the door arrives.</td><td>☐</td></tr>
 <tr><td>14</td><td>Reed switches: close the door fully</td><td>Shows Closed on arrival.</td><td>☐</td></tr>
 <tr><td>15</td><td>Reed switches: open the door fully</td><td>Shows Open on arrival.</td><td>☐</td></tr>
-<tr><td>16</td><td>Reed switches: open and close with a Guru handset</td><td>Shows Opening, Open, Closing and Closed without a controller command.</td><td>☐</td></tr>
+<tr><td>16</td><td>Reed switches: open and close with the wall button, if fitted</td><td>Shows Opening, Open, Closing and Closed without a controller command.</td><td>☐</td></tr>
 <tr><td>17</td><td>Reed switches: with the door closed, unplug the CLOSED sensor</td><td>No longer shows Closed. Reconnect it. (Omit this test if the door goes past the switch.)</td><td>☐</td></tr></tbody></table>
 <h2>Apps, remote and power</h2>
 <table class="tick"><caption id='t-apps'>Apps, remote and power</caption><thead><tr><th style="width:9mm">No.</th><th>Test</th><th>Correct result</th><th>Pass</th></tr></thead><tbody>
 <tr><td>18</td><td>Open and close from Apple Home and from Alexa</td><td>Works. If open from Alexa is turned off, only close works.</td><td>☐</td></tr>
 <tr><td>19</td><td>Open, stop and close from the touchscreen remote, each door and then both</td><td>The right door moves, and STOP stops it.</td><td>☐</td></tr>
 <tr><td>20</td><td>Switch the controller off and on</td><td>The door does not move. The light returns to green.</td><td>☐</td></tr>
-<tr><td>21</td><td>Switch the controller off and use a Guru handset</td><td>The handset still works the door.</td><td>☐</td></tr></tbody></table>
+<tr><td>21</td><td>If a wall button is fitted, switch the controller off and use it</td><td>The wall button still works the door.</td><td>☐</td></tr></tbody></table>
 <h2>Commissioning record</h2>
 <table class="fill"><caption id='t-record'>Commissioning record</caption><thead><tr><th>Item</th><th>As supplied</th><th>As installed</th></tr></thead><tbody>
-<tr><td>Voltage between COM and CH1, at rest</td><td>About 5 V DC expected</td><td></td></tr><tr><td>Relay 1 direction</td><td>Up</td><td></td></tr><tr><td>Guru receiver's pulse, CH1 and CH2</td><td>Not specified</td><td></td></tr><tr><td>Pulse length</td><td>500 ms</td><td></td></tr><tr><td>Travel time</td><td>20 s</td><td></td></tr><tr><td>To stop a moving door</td><td>Same button</td><td></td></tr><tr><td>Reed switches fitted, and gap</td><td>None</td><td></td></tr><tr><td>Controller firmware</td><td></td><td></td></tr><tr><td>Tested by, and date</td><td></td><td></td></tr></tbody></table>
+<tr><td>Voltage between COM and CH1, at rest</td><td>About 5 V DC expected</td><td></td></tr><tr><td>Relay 1 direction</td><td>Up</td><td></td></tr><tr><td>Pulse length</td><td>500 ms</td><td></td></tr><tr><td>Time to open</td><td>20 s</td><td></td></tr><tr><td>Time to close</td><td>20 s</td><td></td></tr><tr><td>To stop a moving door</td><td>Same button</td><td></td></tr><tr><td>Reed switches fitted, and gap</td><td>None</td><td></td></tr><tr><td>Controller firmware</td><td></td><td></td></tr><tr><td>Tested by, and date</td><td></td><td></td></tr></tbody></table>
 
 <h1 id='s-trouble'>Troubleshooting</h1>
 <table><caption id='t-tcon'>Controller and network</caption><thead><tr><th style="width:48mm">Problem</th><th style="width:52mm">Likely cause</th><th>Action</th></tr></thead><tbody>
@@ -461,9 +459,9 @@
 <tr><td>Relay clicks, door does not move</td><td>Wire in NC, loose wire or pulse too short</td><td>Check COM and NO. Then see {{ref:a-pulse}}.</td></tr>
 <tr><td>No click, and nothing happens</td><td>The controller believes the door is already there</td><td>See {{ref:s-resync}}.</td></tr>
 <tr><td>Door goes the wrong way</td><td>CH1 and CH2 exchanged</td><td>See {{ref:s-direction}}.</td></tr>
-<tr><td>Wall button and handsets stop working</td><td>A button input is held pressed</td><td>Isolate the operator. Check that nothing is in NC and no wires touch.</td></tr>
-<tr><td>Position is wrong after using a handset</td><td>No reed switches</td><td>Expected. Fit reed switches, or see {{ref:s-resync}}.</td></tr>
-<tr><td>Obstructed is shown but the door is fine</td><td>Travel time too short, or magnet too far from the switch</td><td>Time the door again. Check the gap and the wiring.</td></tr>
+<tr><td>Wall button stops working</td><td>A button input is held pressed</td><td>Isolate the operator. Check that nothing is in NC and no wires touch.</td></tr>
+<tr><td>Position is wrong after using the wall button or another remote</td><td>No reed switches</td><td>Expected. Fit reed switches, or see {{ref:s-resync}}.</td></tr>
+<tr><td>Obstructed is shown but the door is fine</td><td>Time to open or close too short, or magnet too far from the switch</td><td>Time the door again. Check the gap and the wiring.</td></tr>
 <tr><td>Changes to Opening just after it closes, or to Closing just after it opens</td><td>The door goes past the switch</td><td>See {{ref:s-passes}}.</td></tr>
 <tr><td>Set to "goes past the switch", and shows the opposite of the real position</td><td>The switch missed the magnet, or saw it twice</td><td>Move the magnet closer. Lower the debounce if it is missed, raise it if it is seen twice. The state corrects itself when the door next reaches the other switch.</td></tr>
 <tr><td>State flickers</td><td>Weak magnet alignment, or a long sensor cable</td><td>Realign it. Raise the debounce. See {{ref:s-long}}.</td></tr>
@@ -485,7 +483,8 @@
 <tr><td>Relays</td><td>Role, relays 3 to 6</td><td>See {{ref:t-roles}}</td><td>Unused</td></tr>
 <tr><td>Relays</td><td>Momentary button pulse</td><td>100–10000 ms</td><td>500 ms</td></tr>
 <tr><td>Relays</td><td>Door pulse length</td><td>100–2000 ms</td><td>500 ms</td></tr>
-<tr><td>Relays</td><td>Travel time</td><td>3–120 s</td><td>20 s</td></tr>
+<tr><td>Relays</td><td>Time to open ‡</td><td>3–120 s</td><td>20 s</td></tr>
+<tr><td>Relays</td><td>Time to close ‡</td><td>3–120 s</td><td>20 s</td></tr>
 <tr><td>Relays</td><td>To stop a moving door</td><td>Same button, opposite button</td><td>Same button</td></tr>
 <tr><td>Relays</td><td>Closed sensor, open sensor</td><td>None, GPIO 4, 5, 6, 7, 15, 16</td><td>None</td></tr>
 <tr><td>Relays</td><td>Sensor active when the magnet is *</td><td>Present, absent</td><td>Present</td></tr>
@@ -498,8 +497,8 @@
 <tr><td>Alexa / Matter</td><td>Show the door as</td><td>Window covering, Matter 1.5 Closure</td><td>Window covering</td></tr>
 <tr><td>Security</td><td>Admin password</td><td>8–64 characters</td><td>None. You must set one</td></tr>
 <tr><td>Security</td><td>Remotes</td><td>Up to 4</td><td>None</td></tr></tbody></table>
-<p>* Controller firmware 0.1.4 or later. † Controller firmware 0.1.6 or later.</p>
-<p>Fixed values: 1 second pause before reversing, 5 seconds allowed past the travel time before Obstructed is shown, 300 ms minimum gap between the door relays, 2 seconds maximum on time for a door relay.</p>
+<p>* Controller firmware 0.1.4 or later. † Controller firmware 0.1.6 or later. ‡ Controller firmware 0.1.7 or later: earlier versions have one travel time.</p>
+<p>Fixed values: 1 second pause before reversing, 5 seconds allowed past the time to open or close before Obstructed is shown, 300 ms minimum gap between the door relays, 2 seconds maximum on time for a door relay.</p>
 
 <h1 class='app' id='a-gpio'>GPIO reference</h1>
 <table><caption id='t-gpio'>GPIO used by the controller</caption><thead><tr><th>Function</th><th>GPIO</th><th>Function</th><th>GPIO</th></tr></thead><tbody>
@@ -526,19 +525,18 @@
 <div class="box note"><b>NOTE</b><p>This circuit is a recommended design. Prove it on site with tests 14 to 17 in {{ref:s-testing}}.</p></div>
 
 <h1 class='app' id='a-pulse'>Measuring the pulse with a DSO-510</h1>
-<p>Use this if the operator sometimes misses a press, or to match the controller's pulse to the Guru receiver's.</p>
+<p>Use this if the operator sometimes misses a press. It shows whether the controller's pulse reaches the operator.</p>
 <div class="box danger"><b>DANGER: MAINS VOLTAGE</b><p>The operator must be powered for this measurement. Work only on the low-voltage button terminals. If mains parts are exposed near them, do not continue: have a qualified electrician do it.</p></div>
 <div class="box warning"><b>WARNING</b><p>The door will move. Keep clear of it. Run the oscilloscope on its battery, with its USB lead unplugged, so its ground clip is not tied to earth.</p></div>
 <figure>{{fig:scope}}<figcaption id='f-scope'>Expected trace and probe connections (illustration)</figcaption></figure>
-<ol class="steps"><li>With the operator isolated, connect the probe's ground clip to COM and its tip to CH1.</li><li>Set the probe switch to <b>X1</b>, and the channel to X1 and DC coupling.</li><li>Set 1 or 2 V per division, and 100 to 200 ms per division.</li><li>Set a <b>single</b> trigger on a <b>falling</b> edge at about 2.5 V.</li><li>Restore the operator's power. The trace should sit at about 5 V.</li><li>Arm the trigger and press the handset's up button once. The trace drops to about 0 V while the receiver presses the button.</li><li>Measure the time the trace stays low. Repeat three times and note the shortest and longest.</li><li>Isolate the operator, move the tip to CH2 and repeat with the down button.</li><li>On the <b>Relays</b> tab, set <b>Pulse length</b> to the longest measured time, rounded up to the next 50 ms. Save, and repeat tests 7 to 11.</li></ol>
-<p>If the trace stays low for as long as the handset is held, the receiver has no fixed pulse. Keep the controller at 500 ms.</p>
+<ol class="steps"><li>With the operator isolated, connect the probe's ground clip to COM and its tip to CH1.</li><li>Set the probe switch to <b>X1</b>, and the channel to X1 and DC coupling.</li><li>Set 1 or 2 V per division, and 100 to 200 ms per division.</li><li>Set a <b>single</b> trigger on a <b>falling</b> edge at about 2.5 V.</li><li>Restore the operator's power. The trace should sit at about 5 V.</li><li>Arm the trigger and press <b>Pulse</b> on relay 1 on the <b>Control</b> tab. The trace drops to about 0 V while the relay is on.</li><li>Measure the time the trace stays low. It should be close to the <b>Pulse length</b> setting. If the trace does not drop, or is broken up, check the wiring.</li><li>Isolate the operator, move the tip to CH2 and repeat with relay 2.</li><li>If the pulse is good but presses are still missed, raise <b>Pulse length</b> on the <b>Relays</b> tab by 100 ms and save. Repeat until no press is missed, then repeat tests 7 to 11.</li></ol>
 
 <h1 class='app' id='a-about'>Security, sources and notices</h1>
 <h2>Security</h2>
 <ul><li>The web page is not encrypted. Use the controller only on a home network you trust, and never open its port to the internet.</li><li>Keep the setup network's password, the pairing codes and access codes private.</li><li>Before passing on a controller or remote, do a factory reset.</li></ul>
 <h2>Sources</h2>
-<ul><li>Controller firmware and support: github.com/markab/RelayControl</li><li>Remote firmware and support: github.com/markab/RelayControl-Remote</li><li>Hardware data: docs.waveshare.com, pages ESP32-S3-Relay-6CH and ESP32-S3-Touch-AMOLED-1.75C</li><li>Guru GD-RFO12 user manual: manuals.online/the-garage-door-guru/receiver/gd-rfo12/user-manual/1fizo</li></ul>
+<ul><li>Controller firmware and support: github.com/markab/RelayControl</li><li>Remote firmware and support: github.com/markab/RelayControl-Remote</li><li>Hardware data: docs.waveshare.com, pages ESP32-S3-Relay-6CH and ESP32-S3-Touch-AMOLED-1.75C</li></ul>
 <h2>Notices</h2>
 <p>The product drawings are illustrations and may differ in detail from the unit supplied. Example names, addresses and codes are not real.</p>
-<p>The firmware is supplied under the MIT licence, without warranty of any kind. It is not certified by, or affiliated with, Apple, Amazon, Waveshare or The Garage Door Guru. Apple Home, HomeKit, Siri, iPhone, HomePod and Apple TV are trademarks of Apple Inc. Alexa and Echo are trademarks of Amazon. Other names belong to their owners.</p>
+<p>The firmware is supplied under the MIT licence, without warranty of any kind. It is not certified by, or affiliated with, Apple, Amazon or Waveshare. Apple Home, HomeKit, Siri, iPhone, HomePod and Apple TV are trademarks of Apple Inc. Alexa and Echo are trademarks of Amazon. Other names belong to their owners.</p>
 </body></html>
