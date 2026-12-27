@@ -279,6 +279,7 @@ Only if sensors are being fitted now.
 - [ ] Which end of H1 is pin 1: pins 4, 5 and 11 read 3.3 V against GND.
 - [ ] Each switch, with its magnet by hand: the state on the Control tab follows it.
 - [ ] Closed sensor: the state follows the switch, and Apple Home shows an obstruction if the door doesn't close within the travel time.
+- [ ] A switch set to **goes past the switch**, with its magnet swept by at door speed: Closed, then Opening on the next sweep, with one change each time.
 
 ## Results
 

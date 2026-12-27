@@ -154,6 +154,7 @@ For a true position, fit a **reed switch** at the closed position (and optionall
 
 - **Wiring:** each switch goes between its GPIO and any GND pin on the board's headers: GPIO4 (H1 pin 15) for the closed sensor and GPIO5 (H1 pin 14) for the open one, say. Never connect a sensor input to 5 V or to the opener's terminals.
 - **Switch type:** use a normally open switch, or COM and NO of a three-wire one, and leave the magnet setting on **present**. A normally closed switch works with **absent**, but then a broken wire looks like the door being at that end, so it could show as closed when it isn't.
+- **If the door goes past the switch:** a switch should stay operated while the door rests at that end. If the door stops a little beyond it, set **At full travel, the door** to **goes past the switch**, separately for each switch: the door then counts as closed (or open) as it passes, and as leaving when it passes again. That can't confirm the door is still closed, so at the closed end a longer or second magnet is better.
 - **Debounce:** a sensor must hold a new reading for 50 ms before it counts. Raise it, up to 500 ms, if the state flickers.
 
 ## Hardware

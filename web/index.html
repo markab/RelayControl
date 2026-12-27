@@ -125,6 +125,11 @@
               <option value="present">present (normally open)</option>
               <option value="absent">absent (normally closed)</option>
             </select></label>
+          <label>At full travel, the door
+            <select name="door_closed_travel">
+              <option value="stops">stops at the switch</option>
+              <option value="passes">goes past the switch</option>
+            </select></label>
         </div>
         <div class="sensor" role="group" aria-label="Open sensor">
           <p><b>Open sensor</b><small>door fully up</small></p>
@@ -134,6 +139,11 @@
               <option value="present">present (normally open)</option>
               <option value="absent">absent (normally closed)</option>
             </select></label>
+          <label>At full travel, the door
+            <select name="door_open_travel">
+              <option value="stops">stops at the switch</option>
+              <option value="passes">goes past the switch</option>
+            </select></label>
         </div>
         <div class="sensor" role="group" aria-label="Sensor debounce">
           <p><b>Debounce</b><small>both sensors</small></p>
@@ -141,6 +151,8 @@
           <p class="hint">How long a sensor must hold a new reading before it counts. 50 suits most reed switches.</p>
         </div>
       </div>
+      <p class="small warn-text" id="sensor-passes-warning" hidden>With “goes past the switch”, the closed sensor only sees the door go by. If it misses that,
+        or the door turns back on the switch, the door could show as closed when it isn't. Where you can, use a longer magnet so the switch stays operated, and choose “stops at the switch”.</p>
       <p class="small warn-text" id="sensor-absent-warning" hidden>With “absent”, a broken or unplugged sensor wire reads as the door being at that end,
         so the door could show as closed when it isn't. Wire switches normally open and choose “present” where you can.</p>
       </fieldset>

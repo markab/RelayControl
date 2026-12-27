@@ -9,7 +9,8 @@ export const ROLES = ["door_open", "door_close", "momentary", "switch", "light",
 // (Waveshare's schematic; components/settings/include/settings.h).
 export const SENSOR_GPIO_OPTIONS = [4, 5, 6, 7, 15, 16];
 export const DEBOUNCE_DEFAULT_MS = 50;
-const SENSOR_DOOR_DEFAULTS = { closed_sensor_active: "present", open_sensor_active: "present", sensor_debounce_ms: DEBOUNCE_DEFAULT_MS };
+const SENSOR_DOOR_DEFAULTS = { closed_sensor_active: "present", open_sensor_active: "present",
+    closed_sensor_travel: "stops", open_sensor_travel: "stops", sensor_debounce_ms: DEBOUNCE_DEFAULT_MS };
 
 export class ValidationError extends Error {}
 
@@ -63,6 +64,12 @@ export function validateRelays(body) {
         if (v !== "present" && v !== "absent") throw new ValidationError(`${what}: active when the magnet is present or absent`);
         return v;
     };
+    // Missing (from before 0.1.6): stops, as the firmware.
+    const travel = (v, what) => {
+        if (v === undefined) return "stops";
+        if (v !== "stops" && v !== "passes") throw new ValidationError(`${what}: the door stops at the switch or passes it`);
+        return v;
+    };
     const door = {
         pulse_ms: int(d.pulse_ms, 100, 2000, "Door pulse length"),
         travel_s: int(d.travel_s, 3, 120, "Travel time"),
@@ -71,6 +78,8 @@ export function validateRelays(body) {
         open_sensor_gpio: gpio(d.open_sensor_gpio, "Open sensor"),
         closed_sensor_active: magnet(d.closed_sensor_active, "Closed sensor"),
         open_sensor_active: magnet(d.open_sensor_active, "Open sensor"),
+        closed_sensor_travel: travel(d.closed_sensor_travel, "Closed sensor"),
+        open_sensor_travel: travel(d.open_sensor_travel, "Open sensor"),
         sensor_debounce_ms: d.sensor_debounce_ms === undefined ? DEBOUNCE_DEFAULT_MS : int(d.sensor_debounce_ms, 10, 500, "Sensor debounce"),
     };
     if (door.closed_sensor_gpio !== null && door.closed_sensor_gpio === door.open_sensor_gpio) {

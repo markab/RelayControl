@@ -322,6 +322,148 @@ static void door_external_movement_detected(void)
     CHECK_EQ(d.state, DOOR_OPEN);
 }
 
+/* ---- switches the door passes just before the end of travel ---- */
+
+static void passes_setup(door_logic_t *d, pulse_log_t *p, door_state_t initial, bool closed_p, bool open_p)
+{
+    door_setup(d, p, initial, true, true);
+    d->cfg.closed_passes = closed_p;
+    d->cfg.open_passes = open_p;
+    door_logic_sensors(d, false, false, 0);
+}
+
+/* The magnet goes by one switch: active for 200 ms. */
+static void pass(door_logic_t *d, door_state_t end, uint32_t t)
+{
+    door_logic_sensors(d, end == DOOR_CLOSED, end == DOOR_OPEN, t);
+    door_logic_sensors(d, false, false, t + 200);
+}
+
+static void door_passes_by_hand_both_ways(void)
+{
+    door_logic_t d;
+    pulse_log_t p;
+    passes_setup(&d, &p, DOOR_CLOSED, true, true);
+    CHECK_EQ(d.state, DOOR_CLOSED); /* boot: an inactive passing switch contradicts nothing */
+    for (uint32_t t = 100000; t < 400000; t += 100000) {
+        pass(&d, DOOR_CLOSED, t);
+        CHECK_EQ(d.state, DOOR_OPENING);
+        pass(&d, DOOR_OPEN, t + 9000);
+        CHECK_EQ(d.state, DOOR_OPEN);
+        door_logic_tick(&d, t + 30000);
+        CHECK_EQ(d.state, DOOR_OPEN);
+        pass(&d, DOOR_OPEN, t + 40000);
+        CHECK_EQ(d.state, DOOR_CLOSING);
+        pass(&d, DOOR_CLOSED, t + 49000);
+        CHECK_EQ(d.state, DOOR_CLOSED);
+        door_logic_tick(&d, t + 80000);
+        CHECK_EQ(d.state, DOOR_CLOSED);
+    }
+    CHECK(!d.obstruction);
+    CHECK_EQ(p.count, 0);
+}
+
+static void door_passes_on_command(void)
+{
+    door_logic_t d;
+    pulse_log_t p;
+    passes_setup(&d, &p, DOOR_CLOSED, true, true);
+    door_logic_command(&d, DOOR_CMD_OPEN, 1000);
+    pass(&d, DOOR_CLOSED, 1300); /* on the way out: not "closed" */
+    CHECK_EQ(d.state, DOOR_OPENING);
+    pass(&d, DOOR_OPEN, 10000);
+    CHECK_EQ(d.state, DOOR_OPEN);
+    door_logic_command(&d, DOOR_CMD_CLOSE, 20000);
+    pass(&d, DOOR_OPEN, 20300);
+    CHECK_EQ(d.state, DOOR_CLOSING);
+    pass(&d, DOOR_CLOSED, 29000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+    /* opened again, but a handset turns it round part-way */
+    door_logic_command(&d, DOOR_CMD_OPEN, 40000);
+    pass(&d, DOOR_CLOSED, 40300);
+    pass(&d, DOOR_CLOSED, 45000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+}
+
+static void door_passes_each_end_separately(void)
+{
+    door_logic_t d;
+    pulse_log_t p;
+    passes_setup(&d, &p, DOOR_OPEN, false, true); /* stops at closed, passes open */
+    CHECK_EQ(d.state, DOOR_OPEN);
+    pass(&d, DOOR_OPEN, 1000);
+    CHECK_EQ(d.state, DOOR_CLOSING);
+    door_logic_sensors(&d, true, false, 9000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+    door_logic_sensors(&d, false, false, 9500); /* a stopping switch: leaving it is opening */
+    CHECK_EQ(d.state, DOOR_OPENING);
+    pass(&d, DOOR_OPEN, 18000);
+    CHECK_EQ(d.state, DOOR_OPEN);
+
+    passes_setup(&d, &p, DOOR_CLOSED, true, false); /* and the other way round */
+    pass(&d, DOOR_CLOSED, 1000);
+    CHECK_EQ(d.state, DOOR_OPENING);
+    door_logic_sensors(&d, false, true, 9000);
+    CHECK_EQ(d.state, DOOR_OPEN);
+    door_logic_sensors(&d, false, false, 9500);
+    CHECK_EQ(d.state, DOOR_CLOSING);
+    pass(&d, DOOR_CLOSED, 18000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+}
+
+static void door_passes_but_rests_on_switch(void)
+{
+    door_logic_t d;
+    pulse_log_t p;
+    passes_setup(&d, &p, DOOR_OPEN, true, true);
+    door_logic_command(&d, DOOR_CMD_CLOSE, 0);
+    door_logic_sensors(&d, true, false, 9000); /* stays active: still within reach */
+    CHECK_EQ(d.state, DOOR_CLOSED);
+    door_logic_tick(&d, 9000 + DOOR_PASS_MAX_MS);
+    door_logic_sensors(&d, false, false, 60000); /* there is no second pulse to wait for */
+    CHECK_EQ(d.state, DOOR_OPENING);
+    pass(&d, DOOR_CLOSED, 63000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+
+    /* on the switch at start-up */
+    door_setup(&d, &p, DOOR_OPEN, true, false);
+    d.cfg.closed_passes = true;
+    door_logic_sensors(&d, true, false, 0);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+    door_logic_sensors(&d, false, false, 500);
+    CHECK_EQ(d.state, DOOR_OPENING);
+}
+
+static void door_passes_stop_and_timeouts(void)
+{
+    door_logic_t d;
+    pulse_log_t p;
+    /* the pulse on the way down is missed: not reported as closed */
+    passes_setup(&d, &p, DOOR_OPEN, true, true);
+    door_logic_command(&d, DOOR_CMD_CLOSE, 0);
+    pass(&d, DOOR_OPEN, 300);
+    door_logic_tick(&d, 13000);
+    CHECK_EQ(d.state, DOOR_STOPPED);
+    CHECK(d.obstruction);
+    pass(&d, DOOR_CLOSED, 20000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+    CHECK(!d.obstruction);
+
+    /* stopped before coming out past the switch, then closed again: no pulse is due */
+    door_logic_command(&d, DOOR_CMD_OPEN, 30000);
+    door_logic_command(&d, DOOR_CMD_STOP, 30050);
+    door_logic_command(&d, DOOR_CMD_CLOSE, 32000);
+    door_logic_tick(&d, 45000);
+    CHECK_EQ(d.state, DOOR_CLOSED);
+    CHECK(!d.obstruction);
+
+    /* stopped there, then moved on by hand */
+    door_logic_command(&d, DOOR_CMD_OPEN, 50000);
+    door_logic_command(&d, DOOR_CMD_STOP, 50050);
+    pass(&d, DOOR_CLOSED, 55000);
+    CHECK_EQ(d.state, DOOR_OPENING);
+}
+
 static void door_boot_sensor_contradicts_saved_state(void)
 {
     door_logic_t d;
@@ -404,6 +546,11 @@ int main(void)
     RUN(door_obstruction_when_sensor_not_reached);
     RUN(door_external_movement_detected);
     RUN(door_boot_sensor_contradicts_saved_state);
+    RUN(door_passes_by_hand_both_ways);
+    RUN(door_passes_on_command);
+    RUN(door_passes_each_end_separately);
+    RUN(door_passes_but_rests_on_switch);
+    RUN(door_passes_stop_and_timeouts);
     RUN(reed_present_debounce);
     RUN(reed_bounce_is_ignored);
     RUN(reed_absent_inverts);

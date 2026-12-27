@@ -113,6 +113,7 @@ For the admin (session and CSRF token, like everything else):
   "door": { "pulse_ms": 500, "travel_s": 20, "stop_mode": "same",
             "closed_sensor_gpio": null, "open_sensor_gpio": null,
             "closed_sensor_active": "present", "open_sensor_active": "present",
+            "closed_sensor_travel": "stops", "open_sensor_travel": "stops",
             "sensor_debounce_ms": 50 }
 }
 ```
@@ -120,6 +121,8 @@ For the admin (session and CSRF token, like everything else):
 `GET` adds read-only `"sensor_gpio_options": [..]`, the GPIOs free for reed switches on this board: 4, 5, 6 and 7 on header H1 (pins 15, 14, 12 and 10), 15 and 16 on header H2 (pins 6 and 7).
 
 A sensor connects its GPIO to GND; the controller pulls the input up. `closed_sensor_active` and `open_sensor_active` say when the door is at that end: with the magnet `present` (a normally open switch) or `absent` (a normally closed one). With `absent`, a broken wire reads as the door being at that end.
+
+`closed_sensor_travel` and `open_sensor_travel` say whether the door `stops` at the switch, which then stays active, or `passes` it and stops just beyond. With `passes`, going by means the door has reached that end, and going by again means it is leaving. A switch that stays active for 3 s or more is treated as one the door stops at. A `passes` switch can't confirm the position after a restart: the controller uses the last position it saved.
 
 ### Roles
 
@@ -141,6 +144,7 @@ A sensor connects its GPIO to GND; the controller pulls the input up. `closed_se
 - `door.stop_mode` is `same` or `opposite`: which input stops a moving door.
 - A sensor GPIO is `null` or one of `sensor_gpio_options`, and the two differ.
 - `closed_sensor_active` and `open_sensor_active` are `present` or `absent`. Left out: `present`.
+- `closed_sensor_travel` and `open_sensor_travel` are `stops` or `passes`. Left out: `stops`.
 - `sensor_debounce_ms` is 10–500. Left out: 50. The controller reads the sensors every 10 ms, and rounds up to that.
 
 ### Response

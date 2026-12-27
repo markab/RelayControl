@@ -104,56 +104,99 @@ door_err_t door_logic_command(door_logic_t *d, door_cmd_t cmd, uint32_t now_ms)
     return start_move(d, in, now_ms);
 }
 
+/* At rest at one end, as told by a switch or by time. */
+static void arrive(door_logic_t *d, door_state_t end)
+{
+    d->state = end;
+    d->target = end;
+    d->obstruction = false;
+    d->pending = false;
+    d->closed_end.beyond = end == DOOR_CLOSED;
+    d->open_end.beyond = end == DOOR_OPEN;
+}
+
+/* One switch changed (or not). end is the end of travel it marks. */
+static void end_sensor(door_logic_t *d, door_state_t end, bool active, uint32_t now_ms)
+{
+    door_end_t *e = (end == DOOR_CLOSED) ? &d->closed_end : &d->open_end;
+    bool passes = (end == DOOR_CLOSED) ? d->cfg.closed_passes : d->cfg.open_passes;
+    door_state_t away = (end == DOOR_CLOSED) ? DOOR_OPENING : DOOR_CLOSING;
+    door_state_t toward = (end == DOOR_CLOSED) ? DOOR_CLOSING : DOOR_OPENING;
+
+    if (active == e->active) {
+        return;
+    }
+    e->active = active;
+    if (active) {
+        e->since_ms = now_ms;
+        e->rested = false;
+        if (passes && e->beyond && d->state != toward) {
+            /* Coming back past the switch: leaving this end, by our command or without one. */
+            e->beyond = false;
+            if (d->state == end || (d->state == DOOR_STOPPED && !d->pending)) {
+                set_moving(d, away, now_ms);
+            }
+            return;
+        }
+        /* Reached this end, whatever we thought was happening. */
+        arrive(d, end);
+        return;
+    }
+    if (d->state == away) {
+        e->beyond = false;
+    }
+    if (d->state == end && (!passes || e->rested || time_reached(now_ms, e->since_ms + DOOR_PASS_MAX_MS))) {
+        /* Left the switch it was resting on without a command from us: wall button or remote.
+         * (A door that passes the switch has only just gone by it, and is still at this end.) */
+        e->beyond = false;
+        set_moving(d, away, now_ms);
+    }
+}
+
 void door_logic_sensors(door_logic_t *d, bool closed_active, bool open_active, uint32_t now_ms)
 {
     if (!d->sensors_seen) {
-        /* First reading: correct an assumed boot state that the sensors contradict. */
+        /* First reading: correct an assumed boot state that the sensors contradict. A switch
+         * the door passes says nothing while inactive, so the assumed state stands. */
         d->sensors_seen = true;
-        d->closed_sensor = closed_active;
-        d->open_sensor = open_active;
+        d->closed_end.active = d->closed_end.rested = closed_active;
+        d->open_end.active = d->open_end.rested = open_active;
+        d->closed_end.since_ms = d->open_end.since_ms = now_ms;
         bool at_closed = d->cfg.has_closed_sensor && closed_active;
         bool at_open = d->cfg.has_open_sensor && open_active;
         if (at_closed) {
             d->state = DOOR_CLOSED;
         } else if (at_open) {
             d->state = DOOR_OPEN;
-        } else if ((d->cfg.has_closed_sensor && d->state == DOOR_CLOSED) ||
-                   (d->cfg.has_open_sensor && d->state == DOOR_OPEN)) {
+        } else if ((d->cfg.has_closed_sensor && !d->cfg.closed_passes && d->state == DOOR_CLOSED) ||
+                   (d->cfg.has_open_sensor && !d->cfg.open_passes && d->state == DOOR_OPEN)) {
             d->state = DOOR_STOPPED; /* somewhere in between */
         }
         d->target = (d->state == DOOR_CLOSED) ? DOOR_CLOSED : DOOR_OPEN;
+        d->closed_end.beyond = d->state == DOOR_CLOSED;
+        d->open_end.beyond = d->state == DOOR_OPEN;
         return;
     }
     if (d->cfg.has_closed_sensor) {
-        bool was = d->closed_sensor;
-        d->closed_sensor = closed_active;
-        if (closed_active && !was) {
-            /* Reached the closed limit, whatever we thought was happening. */
-            d->state = DOOR_CLOSED;
-            d->target = DOOR_CLOSED;
-            d->obstruction = false;
-            d->pending = false;
-        } else if (!closed_active && was && d->state == DOOR_CLOSED) {
-            /* Left the closed position without a command from us: wall button or remote. */
-            set_moving(d, DOOR_OPENING, now_ms);
-        }
+        end_sensor(d, DOOR_CLOSED, closed_active, now_ms);
     }
     if (d->cfg.has_open_sensor) {
-        bool was = d->open_sensor;
-        d->open_sensor = open_active;
-        if (open_active && !was) {
-            d->state = DOOR_OPEN;
-            d->target = DOOR_OPEN;
-            d->obstruction = false;
-            d->pending = false;
-        } else if (!open_active && was && d->state == DOOR_OPEN) {
-            set_moving(d, DOOR_CLOSING, now_ms);
-        }
+        end_sensor(d, DOOR_OPEN, open_active, now_ms);
+    }
+}
+
+static void note_rest(door_end_t *e, uint32_t now_ms)
+{
+    if (e->active && !e->rested && time_reached(now_ms, e->since_ms + DOOR_PASS_MAX_MS)) {
+        e->rested = true;
     }
 }
 
 void door_logic_tick(door_logic_t *d, uint32_t now_ms)
 {
+    note_rest(&d->closed_end, now_ms);
+    note_rest(&d->open_end, now_ms);
+
     if (d->pending && time_reached(now_ms, d->pending_at_ms)) {
         d->pending = false;
         if (start_move(d, d->pending_input, now_ms) != DOOR_OK) {
@@ -166,18 +209,20 @@ void door_logic_tick(door_logic_t *d, uint32_t now_ms)
         return;
     }
     bool opening = (d->state == DOOR_OPENING);
-    bool end_sensor = opening ? d->cfg.has_open_sensor : d->cfg.has_closed_sensor;
-    uint32_t elapsed_limit = d->cfg.travel_ms + (end_sensor ? d->cfg.sensor_margin_ms : 0);
+    bool has_sensor = opening ? d->cfg.has_open_sensor : d->cfg.has_closed_sensor;
+    uint32_t elapsed_limit = d->cfg.travel_ms + (has_sensor ? d->cfg.sensor_margin_ms : 0);
 
     if (!time_reached(now_ms, d->move_start_ms + elapsed_limit)) {
         return;
     }
-    if (end_sensor) {
+    bool beyond = opening ? (d->cfg.open_passes && d->open_end.beyond) : (d->cfg.closed_passes && d->closed_end.beyond);
+    if (has_sensor && !beyond) {
         /* Should have reached the limit switch by now. */
         d->state = DOOR_STOPPED;
         d->obstruction = true;
     } else {
-        d->state = opening ? DOOR_OPEN : DOOR_CLOSED;
+        /* No switch at this end, or the door turned back before it had come out past it. */
+        arrive(d, opening ? DOOR_OPEN : DOOR_CLOSED);
     }
 }
 

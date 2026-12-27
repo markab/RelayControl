@@ -450,22 +450,25 @@ function renderRelays(cfg) {
     }
     f.door_closed_active.value = d.closed_sensor_active ?? "present";
     f.door_open_active.value = d.open_sensor_active ?? "present";
+    f.door_closed_travel.value = d.closed_sensor_travel ?? "stops";
+    f.door_open_travel.value = d.open_sensor_travel ?? "stops";
     f.door_debounce_ms.value = d.sensor_debounce_ms ?? 50;
     syncDoorStatus();
     syncSensors();
 }
 
-// A sensor's magnet setting only means something once it has a GPIO; warn about "absent".
+// A sensor's settings only mean something once it has a GPIO; warn about the choices that can wrongly show closed.
 function syncSensors() {
     const f = $("#relays-form");
     const closed = f.door_closed_sensor.value !== "", open = f.door_open_sensor.value !== "";
-    f.door_closed_active.disabled = !closed;
-    f.door_open_active.disabled = !open;
+    f.door_closed_active.disabled = f.door_closed_travel.disabled = !closed;
+    f.door_open_active.disabled = f.door_open_travel.disabled = !open;
+    $("#sensor-passes-warning").hidden = !(closed && f.door_closed_travel.value === "passes");
     f.door_debounce_ms.disabled = !closed && !open;
     $("#sensor-absent-warning").hidden =
         !((closed && f.door_closed_active.value === "absent") || (open && f.door_open_active.value === "absent"));
 }
-for (const n of ["door_closed_sensor", "door_open_sensor", "door_closed_active", "door_open_active"]) {
+for (const n of ["door_closed_sensor", "door_open_sensor", "door_closed_active", "door_open_active", "door_closed_travel"]) {
     $("#relays-form")[n].addEventListener("change", syncSensors);
 }
 
@@ -490,6 +493,8 @@ $("#relays-form").addEventListener("submit", e => {
             open_sensor_gpio: gpio(f.door_open_sensor.value),
             closed_sensor_active: f.door_closed_active.value,
             open_sensor_active: f.door_open_active.value,
+            closed_sensor_travel: f.door_closed_travel.value,
+            open_sensor_travel: f.door_open_travel.value,
             sensor_debounce_ms: Number(f.door_debounce_ms.value),
         },
     };

@@ -185,6 +185,8 @@ cJSON *settings_relays_to_json(const rc_relays_t *r)
     }
     cJSON_AddStringToObject(d, "closed_sensor_active", r->door.closed_sensor_absent ? "absent" : "present");
     cJSON_AddStringToObject(d, "open_sensor_active", r->door.open_sensor_absent ? "absent" : "present");
+    cJSON_AddStringToObject(d, "closed_sensor_travel", r->door.closed_sensor_passes ? "passes" : "stops");
+    cJSON_AddStringToObject(d, "open_sensor_travel", r->door.open_sensor_passes ? "passes" : "stops");
     cJSON_AddNumberToObject(d, "sensor_debounce_ms", r->door.sensor_debounce_ms);
     return j;
 }
@@ -229,22 +231,18 @@ static bool get_gpio(const cJSON *o, const char *key, int *out)
 }
 
 /* "present" or "absent"; missing (settings saved before 0.1.4) means present. */
-static bool get_magnet(const cJSON *o, const char *key, bool *absent)
+static bool get_choice(const cJSON *o, const char *key, const char *no, const char *yes, bool *out)
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
     if (v == NULL) {
-        *absent = false;
+        *out = false;
         return true;
     }
-    if (cJSON_IsString(v) && strcmp(v->valuestring, "present") == 0) {
-        *absent = false;
-        return true;
+    if (!cJSON_IsString(v)) {
+        return false;
     }
-    if (cJSON_IsString(v) && strcmp(v->valuestring, "absent") == 0) {
-        *absent = true;
-        return true;
-    }
-    return false;
+    *out = strcmp(v->valuestring, yes) == 0;
+    return *out || strcmp(v->valuestring, no) == 0;
 }
 
 static void trim_copy(char *dst, size_t dst_len, const char *src)
@@ -342,11 +340,17 @@ bool settings_relays_from_json(const cJSON *j, rc_relays_t *out, char *err, size
     if (r.door.closed_sensor_gpio != RC_NO_GPIO && r.door.closed_sensor_gpio == r.door.open_sensor_gpio) {
         FAIL("The two sensors need different GPIOs");
     }
-    if (!get_magnet(door, "closed_sensor_active", &r.door.closed_sensor_absent)) {
+    if (!get_choice(door, "closed_sensor_active", "present", "absent", &r.door.closed_sensor_absent)) {
         FAIL("Closed sensor: active when the magnet is present or absent");
     }
-    if (!get_magnet(door, "open_sensor_active", &r.door.open_sensor_absent)) {
+    if (!get_choice(door, "open_sensor_active", "present", "absent", &r.door.open_sensor_absent)) {
         FAIL("Open sensor: active when the magnet is present or absent");
+    }
+    if (!get_choice(door, "closed_sensor_travel", "stops", "passes", &r.door.closed_sensor_passes)) {
+        FAIL("Closed sensor: the door stops at the switch or passes it");
+    }
+    if (!get_choice(door, "open_sensor_travel", "stops", "passes", &r.door.open_sensor_passes)) {
+        FAIL("Open sensor: the door stops at the switch or passes it");
     }
     if (cJSON_GetObjectItemCaseSensitive(door, "sensor_debounce_ms") == NULL) {
         r.door.sensor_debounce_ms = RC_DEBOUNCE_DEFAULT_MS;

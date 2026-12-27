@@ -180,6 +180,11 @@ static void tick_cb(void *arg)
     relay_driver_apply(&s_relays);
     update_position(t);
     door_state_t st = s_door.state;
+    if (s_door.cfg.has_closed_sensor && s_door.cfg.closed_passes && st != DOOR_CLOSED) {
+        /* This switch can't confirm "closed" after a restart, so a power cut part-way must
+         * not bring back the "closed" saved before the door moved. */
+        st = DOOR_OPEN;
+    }
     bool changed = changed_locked();
     xSemaphoreGive(s_lock);
 
@@ -257,6 +262,8 @@ void control_apply(const rc_relays_t *cfg, door_state_t initial)
     dc.stop_mode = cfg->door.stop_mode;
     dc.has_closed_sensor = cfg->door.closed_sensor_gpio != RC_NO_GPIO;
     dc.has_open_sensor = cfg->door.open_sensor_gpio != RC_NO_GPIO;
+    dc.closed_passes = cfg->door.closed_sensor_passes;
+    dc.open_passes = cfg->door.open_sensor_passes;
     door_logic_init(&s_door, &dc, initial, door_pulse, NULL);
     sensor_setup(&s_closed_sensor, cfg->door.closed_sensor_gpio, cfg->door.closed_sensor_absent,
                  cfg->door.sensor_debounce_ms);

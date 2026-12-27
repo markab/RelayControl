@@ -59,7 +59,22 @@ typedef struct {
     door_stop_mode_t stop_mode;
     bool has_closed_sensor;
     bool has_open_sensor;
+    /* The door goes past that switch before it stops, so the switch gives a pulse on the way
+     * by rather than staying active at the end of travel. */
+    bool closed_passes;
+    bool open_passes;
 } door_cfg_t;
+
+/* Active at least this long and the door is resting on the switch, not passing it, even if
+ * the switch is set as one the door passes. */
+#define DOOR_PASS_MAX_MS 3000
+
+typedef struct {
+    bool active;       /* last value: at the switch */
+    bool rested;       /* active for DOOR_PASS_MAX_MS */
+    uint32_t since_ms; /* when it became active */
+    bool beyond;       /* the door is taken to be between this switch and its end of travel */
+} door_end_t;
 
 typedef struct {
     door_cfg_t cfg;
@@ -71,8 +86,7 @@ typedef struct {
     door_input_t pending_input;
     uint32_t pending_at_ms;
     bool sensors_seen;     /* door_logic_sensors has been called at least once */
-    bool closed_sensor;    /* last sensor values (true = active / at limit) */
-    bool open_sensor;
+    door_end_t closed_end, open_end;
     door_pulse_fn pulse;
     void *ctx;
 } door_logic_t;

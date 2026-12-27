@@ -55,6 +55,9 @@ typedef struct {
      * normally open switch, closed by the magnet: the default) or absent. */
     bool closed_sensor_absent;
     bool open_sensor_absent;
+    /* The door goes past the switch before it stops, so the switch only pulses (door_logic.h). */
+    bool closed_sensor_passes;
+    bool open_sensor_passes;
     uint32_t sensor_debounce_ms; /* RC_DEBOUNCE_MIN_MS..RC_DEBOUNCE_MAX_MS */
 } rc_door_cfg_t;
 
