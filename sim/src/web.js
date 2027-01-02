@@ -143,6 +143,9 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         door: {
             enabled: doorEnabled(), ...door.snapshot(),
             sensors: settings.data.relays.door.closed_sensor_gpio !== null || settings.data.relays.door.open_sensor_gpio !== null,
+            // No switches here: each reads as on while the simulated door is at its end.
+            closed_sensor_on: settings.data.relays.door.closed_sensor_gpio === null ? null : door.snapshot().state === "closed",
+            open_sensor_on: settings.data.relays.door.open_sensor_gpio === null ? null : door.snapshot().state === "open",
             ...travelTimes(settings.data.relays.door.open_travel_s, settings.data.relays.door.close_travel_s),
         },
         relays: relays.snapshot(),

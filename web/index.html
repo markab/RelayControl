@@ -62,7 +62,10 @@
     <div class="card" id="door-card">
       <div class="row space">
         <h2>Garage door</h2>
-        <span class="pill" id="door-state">—</span>
+        <div class="pills">
+          <span class="pill" id="door-reeds" title="What the reed switches read now. On: the door is at that switch." hidden></span>
+          <span class="pill" id="door-state">—</span>
+        </div>
       </div>
       <div class="bar" aria-hidden="true"><div class="bar-fill" id="door-bar"></div></div>
       <p class="muted small" id="door-detail"></p>

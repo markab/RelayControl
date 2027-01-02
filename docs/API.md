@@ -80,7 +80,8 @@ For the admin (session and CSRF token, like everything else):
   "device": { "name": "Garage Door", "hostname": "relaycontrol-5d73", "ip": "192.168.1.50", "mac": "AA:BB:CC:DD:5D:73",
               "version": "0.1.0", "uptime_s": 5231, "rssi": -58, "free_heap": 81234, "simulated": false },
   "door":   { "enabled": true, "state": "closed", "target": "closed", "position": 0, "obstruction": false,
-              "sensors": false, "travel_s": 20, "open_travel_s": 20, "close_travel_s": 18 },
+              "sensors": false, "closed_sensor_on": null, "open_sensor_on": null,
+              "travel_s": 20, "open_travel_s": 20, "close_travel_s": 18 },
   "relays": [ { "ch": 1, "role": "door_open", "name": "", "on": false }, "... 6 entries" ],
   "homekit": { "paired": true },
   "matter":  { "commissioned": false }
@@ -89,6 +90,7 @@ For the admin (session and CSRF token, like everything else):
 
 - Door `state`: `closed`, `opening`, `open`, `closing` or `stopped`.
 - `position` is percent open. Without sensors it is estimated from the travel time for that direction.
+- `closed_sensor_on` and `open_sensor_on` are the reed switches themselves, after debounce (after 0.1.7): `true` while that switch reads the door at its end, `false` while it doesn't, `null` if it isn't fitted. The magnet setting is already applied.
 - `open_travel_s` and `close_travel_s` are the full travel times each way (0.1.7 and later). `travel_s` is the longer of the two.
 
 | Method and path | Body | Effect |

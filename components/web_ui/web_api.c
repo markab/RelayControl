@@ -31,6 +31,16 @@ static const char *str_item(const cJSON *o, const char *k)
 
 /* ---------- status and control ---------- */
 
+/* One reed switch in the door status: null when it isn't fitted. */
+static void add_sensor(cJSON *door, const char *key, bool fitted, bool on)
+{
+    if (fitted) {
+        cJSON_AddBoolToObject(door, key, on);
+    } else {
+        cJSON_AddNullToObject(door, key);
+    }
+}
+
 cJSON *api_status(web_req_t *r)
 {
     rc_settings_t *s = malloc(sizeof(*s));
@@ -72,6 +82,8 @@ cJSON *api_status(web_req_t *r)
     cJSON_AddNumberToObject(door, "position", c.door_position);
     cJSON_AddBoolToObject(door, "obstruction", c.door_obstruction);
     cJSON_AddBoolToObject(door, "sensors", c.door_sensors);
+    add_sensor(door, "closed_sensor_on", c.door_closed_sensor_fitted, c.door_closed_sensor_on);
+    add_sensor(door, "open_sensor_on", c.door_open_sensor_fitted, c.door_open_sensor_on);
     settings_door_travel_to_json(door, &s->relays.door);
 
     cJSON *rl = cJSON_AddArrayToObject(o, "relays");
@@ -110,6 +122,8 @@ cJSON *api_remote_status(web_req_t *r)
     cJSON_AddNumberToObject(door, "position", c.door_position);
     cJSON_AddBoolToObject(door, "obstruction", c.door_obstruction);
     cJSON_AddBoolToObject(door, "sensors", c.door_sensors);
+    add_sensor(door, "closed_sensor_on", c.door_closed_sensor_fitted, c.door_closed_sensor_on);
+    add_sensor(door, "open_sensor_on", c.door_open_sensor_fitted, c.door_open_sensor_on);
     settings_door_travel_to_json(door, &s->relays.door);
     free(s);
     return o;

@@ -423,6 +423,10 @@ void control_get_status(control_status_t *out)
     out->door_obstruction = s_door.obstruction;
     out->door_position = (uint8_t)(s_position + 0.5f);
     out->door_sensors = s_door.cfg.has_closed_sensor || s_door.cfg.has_open_sensor;
+    out->door_closed_sensor_fitted = s_door.cfg.has_closed_sensor;
+    out->door_closed_sensor_on = s_door.cfg.has_closed_sensor && s_closed_sensor.reed.active;
+    out->door_open_sensor_fitted = s_door.cfg.has_open_sensor;
+    out->door_open_sensor_on = s_door.cfg.has_open_sensor && s_open_sensor.reed.active;
     out->door_open_ch = s_open_ch;
     out->door_close_ch = s_close_ch;
     xSemaphoreGive(s_lock);

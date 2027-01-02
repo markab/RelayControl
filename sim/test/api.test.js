@@ -295,7 +295,14 @@ test("door sensors: GPIO, magnet, travel and debounce", async () => {
     assert.equal((await call("/api/relays/config")).json.door.open_sensor_travel, "stops");
     assert.equal((await set({ closed_sensor_gpio: 4, open_sensor_gpio: 5, sensor_debounce_ms: 120 })).status, 200);
     assert.equal(back.sensor_debounce_ms, 120);
-    assert.equal((await call("/api/status")).json.door.sensors, true);
+    let st = (await call("/api/status")).json.door;
+    assert.equal(st.sensors, true);
+    assert.equal(st.closed_sensor_on, st.state === "closed");
+    assert.equal(st.open_sensor_on, st.state === "open");
+    assert.equal((await set({ closed_sensor_gpio: 4, open_sensor_gpio: null })).status, 200);
+    st = (await call("/api/status")).json.door;
+    assert.equal(typeof st.closed_sensor_on, "boolean");
+    assert.equal(st.open_sensor_on, null); // not fitted
 
     // A page from before 0.1.4 leaves the new fields out: they go back to the defaults.
     const old = structuredClone(cfg);
