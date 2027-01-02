@@ -90,7 +90,7 @@ For the admin (session and CSRF token, like everything else):
 
 - Door `state`: `closed`, `opening`, `open`, `closing` or `stopped`.
 - `position` is percent open. Without sensors it is estimated from the travel time for that direction.
-- `closed_sensor_contact` and `open_sensor_contact` are the reed switches themselves, after debounce (after 0.1.7): `true` while the switch's contact is closed, `false` while it is open, `null` if it isn't fitted. The magnet setting (`present` or `absent`) doesn't change them.
+- `closed_sensor_contact` and `open_sensor_contact` are the reed switches themselves, after debounce (0.1.8 and later): `true` while the switch's contact is closed, `false` while it is open, `null` if it isn't fitted. The magnet setting (`present` or `absent`) doesn't change them.
 - `open_travel_s` and `close_travel_s` are the full travel times each way (0.1.7 and later). `travel_s` is the longer of the two.
 
 | Method and path | Body | Effect |
