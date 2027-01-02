@@ -82,6 +82,12 @@ static bool sensor_sample(sensor_t *s)
     return door_reed_sample(&s->reed, gpio_get_level(s->gpio) == 0);
 }
 
+/* The debounced switch contact, before the magnet setting gives it a meaning. */
+static bool sensor_contact(const sensor_t *s)
+{
+    return s->gpio != RC_NO_GPIO && s->reed.active != s->reed.absent_active;
+}
+
 static void sensor_setup(sensor_t *s, int gpio, bool absent_active, uint32_t debounce_ms)
 {
     if (s->gpio != RC_NO_GPIO) {
@@ -424,9 +430,9 @@ void control_get_status(control_status_t *out)
     out->door_position = (uint8_t)(s_position + 0.5f);
     out->door_sensors = s_door.cfg.has_closed_sensor || s_door.cfg.has_open_sensor;
     out->door_closed_sensor_fitted = s_door.cfg.has_closed_sensor;
-    out->door_closed_sensor_on = s_door.cfg.has_closed_sensor && s_closed_sensor.reed.active;
+    out->door_closed_sensor_contact = sensor_contact(&s_closed_sensor);
     out->door_open_sensor_fitted = s_door.cfg.has_open_sensor;
-    out->door_open_sensor_on = s_door.cfg.has_open_sensor && s_open_sensor.reed.active;
+    out->door_open_sensor_contact = sensor_contact(&s_open_sensor);
     out->door_open_ch = s_open_ch;
     out->door_close_ch = s_close_ch;
     xSemaphoreGive(s_lock);

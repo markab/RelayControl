@@ -135,6 +135,13 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
     const doorEnabled = () => settings.data.relays.channels.some(c => c.role === "door_open");
     const ip = () => lanAddresses()[0] ?? "127.0.0.1";
 
+    // No switches here: the magnet is at each one while the simulated door is at that end.
+    const reedContact = end => {
+        const d = settings.data.relays.door;
+        if (d[`${end}_sensor_gpio`] === null) return null;
+        return (door.snapshot().state === end) !== (d[`${end}_sensor_active`] === "absent");
+    };
+
     const statusBody = () => ({
         device: {
             name: settings.name, hostname: hostname(), ip: ip(), mac: identity().mac, version,
@@ -143,9 +150,8 @@ export function startWeb({ port, webRoot, settings, door, relays, homekit, matte
         door: {
             enabled: doorEnabled(), ...door.snapshot(),
             sensors: settings.data.relays.door.closed_sensor_gpio !== null || settings.data.relays.door.open_sensor_gpio !== null,
-            // No switches here: each reads as on while the simulated door is at its end.
-            closed_sensor_on: settings.data.relays.door.closed_sensor_gpio === null ? null : door.snapshot().state === "closed",
-            open_sensor_on: settings.data.relays.door.open_sensor_gpio === null ? null : door.snapshot().state === "open",
+            closed_sensor_contact: reedContact("closed"),
+            open_sensor_contact: reedContact("open"),
             ...travelTimes(settings.data.relays.door.open_travel_s, settings.data.relays.door.close_travel_s),
         },
         relays: relays.snapshot(),

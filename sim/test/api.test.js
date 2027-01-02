@@ -297,12 +297,15 @@ test("door sensors: GPIO, magnet, travel and debounce", async () => {
     assert.equal(back.sensor_debounce_ms, 120);
     let st = (await call("/api/status")).json.door;
     assert.equal(st.sensors, true);
-    assert.equal(st.closed_sensor_on, st.state === "closed");
-    assert.equal(st.open_sensor_on, st.state === "open");
+    assert.equal(st.closed_sensor_contact, st.state === "closed");
+    assert.equal(st.open_sensor_contact, st.state === "open");
     assert.equal((await set({ closed_sensor_gpio: 4, open_sensor_gpio: null })).status, 200);
     st = (await call("/api/status")).json.door;
-    assert.equal(typeof st.closed_sensor_on, "boolean");
-    assert.equal(st.open_sensor_on, null); // not fitted
+    assert.equal(typeof st.closed_sensor_contact, "boolean");
+    assert.equal(st.open_sensor_contact, null); // not fitted
+    const contact = st.closed_sensor_contact;
+    assert.equal((await set({ closed_sensor_gpio: 4, closed_sensor_active: "absent" })).status, 200);
+    assert.equal((await call("/api/status")).json.door.closed_sensor_contact, !contact); // the contact itself, not its meaning
 
     // A page from before 0.1.4 leaves the new fields out: they go back to the defaults.
     const old = structuredClone(cfg);

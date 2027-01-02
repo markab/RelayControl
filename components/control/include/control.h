@@ -28,9 +28,9 @@ typedef struct {
     bool door_obstruction;
     uint8_t door_position; /* percent open; estimated without sensors */
     bool door_sensors;
-    /* The debounced reed switches themselves: on = this switch reads the door at its end. */
-    bool door_closed_sensor_fitted, door_closed_sensor_on;
-    bool door_open_sensor_fitted, door_open_sensor_on;
+    /* The reed switches themselves, debounced: contact = the switch is closed (input at GND). */
+    bool door_closed_sensor_fitted, door_closed_sensor_contact;
+    bool door_open_sensor_fitted, door_open_sensor_contact;
     int door_open_ch;  /* 0-based, -1 without a door */
     int door_close_ch; /* 0-based, -1 without a door */
 } control_status_t;

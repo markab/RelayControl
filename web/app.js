@@ -337,12 +337,13 @@ function renderStatus() {
         $("#door-detail").textContent = `${door.position}% open` +
             (moving ? ` · heading ${door.target}` : "") + ` · opens in ${door.open_travel_s} s, closes in ${door.close_travel_s} s`;
         $("#door-nosensor").hidden = door.sensors;
-        // The switches as they read now, apart from the state worked out above. Both on can't be right.
-        const reeds = [["closed", door.closed_sensor_on], ["open", door.open_sensor_on]].filter(([, on]) => on != null);
-        const reedPill = $("#door-reeds");
-        reedPill.hidden = !reeds.length;
-        reedPill.textContent = "Reeds: " + reeds.map(([end, on]) => `${end} ${on ? "on" : "off"}`).join(" · ");
-        reedPill.className = "pill " + (door.closed_sensor_on && door.open_sensor_on ? "warn" : "");
+        // The switches' own contacts as they are now, apart from the state worked out above.
+        for (const [end, label, contact] of [["closed", "Closed reed", door.closed_sensor_contact], ["open", "Open reed", door.open_sensor_contact]]) {
+            const reed = $(`#reed-${end}`);
+            reed.hidden = contact == null;
+            reed.textContent = `${label}: ${contact ? "operated" : "not operated"}`;
+            reed.classList.toggle("ok", !!contact);
+        }
     }
 
     // relays
